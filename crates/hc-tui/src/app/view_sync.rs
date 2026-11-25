@@ -77,6 +77,7 @@ impl App {
                 .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         }
         self.track_last_agent();
+        self.apply_recent_rank();
         self.update_tab_status(Instant::now());
         self.update_window_title();
         // The reference's `apply_active_snapshot` copy arms: pane loss

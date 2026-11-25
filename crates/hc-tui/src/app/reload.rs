@@ -71,6 +71,10 @@ impl App {
         if !self.sidebar_width_manual {
             self.sidebar_width = next.sidebar_width;
         }
+        self.agent_panel_sort_recent = next.agent_panel_sort
+            == crate::config::AgentPanelSortConfig::Recent
+            || self.agent_panel_sort_manual
+                && previous.agent_panel_sort == crate::config::AgentPanelSortConfig::Recent;
         if self.agent_panel_sort_manual {
             next.agent_panel_sort = previous.agent_panel_sort;
         }

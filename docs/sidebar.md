@@ -127,6 +127,16 @@ outranks real work). Workspace and tab aggregates use that priority. The
 default agent sort is
 `priority` (an hc-tui difference from herdr, whose configured default is
 space order); an explicit `agent_panel_sort = "spaces"` keeps space order.
+hc-tui's own `agent_panel_sort = "recent"` lists every agent in the order of
+`[keys] recent_agent` (see `[ui] recent_agent_order`): the focused agent stays
+at its place in that list, and agents never focused come last, in priority
+order. While you step with `recent_agent` presses less than
+`recent_agent_window_ms` apart the rows do not move and the focused-row
+highlight steps down the list; the list re-sorts when the run ends. The
+sort toggle in the panel header cycles priority, spaces and recent when the
+config or a saved choice uses `recent`. `next_agent` and `previous_agent`
+keep to space order under `recent`, since a list that reorders on every
+focus change would make them bounce between two agents.
 `agent_panel_space_headers = true` heads each space's run of agents in that
 order with the space's name, as the herdr app's grouped list does. With
 several machines, each machine's spaces are headed separately and the header

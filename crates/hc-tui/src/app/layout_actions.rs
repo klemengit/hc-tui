@@ -108,10 +108,17 @@ impl App {
                 }
             }
             A::PreviousAgent | A::NextAgent | A::FocusAgent(_) | A::RecentAgent => {
-                let ids = crate::chrome::agents::ordered_agent_pane_ids(
-                    snapshot,
-                    self.shell.agent_panel_sort,
-                );
+                // Next and previous agent keep to space order under "recent":
+                // that panel reorders on every focus change, so stepping down
+                // it would bounce between two agents.
+                let sort = match (self.shell.agent_panel_sort, action) {
+                    (
+                        crate::config::AgentPanelSortConfig::Recent,
+                        A::PreviousAgent | A::NextAgent,
+                    ) => crate::config::AgentPanelSortConfig::Spaces,
+                    (sort, _) => sort,
+                };
+                let ids = crate::chrome::agents::ordered_agent_pane_ids(snapshot, sort);
                 if ids.is_empty() {
                     return;
                 }

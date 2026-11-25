@@ -132,6 +132,9 @@ pub struct ClientShellAgent {
     pub terminal_title_stripped: Option<String>,
     pub agent_status: AgentStatus,
     pub state_change_seq: u64,
+    /// Position in the `recent_agent` list (0 = first); `None` for an agent
+    /// never focused. Only set while `agent_panel_sort = "recent"`.
+    pub recent_rank: Option<usize>,
     pub state_labels: Vec<(String, String)>,
     pub tokens: Vec<(String, String)>,
     pub focused: bool,

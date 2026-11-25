@@ -495,3 +495,98 @@ async fn persist_is_off_by_default_and_writes_nothing() {
     enter(&mut app, hc_vt::Mods::NONE);
     assert!(state_path(&prefs).exists());
 }
+
+fn panel(app: &App) -> Vec<String> {
+    crate::chrome::agents::ordered_agent_pane_ids(
+        &app.projection.snapshot,
+        app.shell.agent_panel_sort,
+    )
+}
+
+fn sorted_by_recent(app: &mut App) {
+    app.shell.agent_panel_sort = crate::config::AgentPanelSortConfig::Recent;
+    app.refresh_projection();
+}
+
+#[tokio::test]
+async fn recent_sort_lists_agents_in_the_recent_agent_order() {
+    let (mut app, _now) = app_three();
+    sorted_by_recent(&mut app);
+    visit(&mut app, "t3");
+    visit(&mut app, "t2");
+    visit(&mut app, "t1");
+    // Priority would put the blocked t3 first.
+    assert_eq!(panel(&app), ["t1", "t2", "t3"]);
+    visit(&mut app, "t3");
+    assert_eq!(panel(&app), ["t3", "t1", "t2"]);
+}
+
+#[tokio::test]
+async fn recent_sort_puts_never_focused_agents_last_in_priority_order() {
+    let (mut app, _now) = app_three();
+    sorted_by_recent(&mut app);
+    visit(&mut app, "t1");
+    // t3 is blocked and t2 working: the order of the default sort.
+    assert_eq!(panel(&app), ["t1", "t3", "t2"]);
+}
+
+#[tokio::test]
+async fn recent_sort_keeps_the_focused_agent_at_its_prompt_rank() {
+    let (mut app, _now) = app_three();
+    app.shell.recent_agent_order = crate::config::RecentAgentOrderConfig::Prompt;
+    sorted_by_recent(&mut app);
+    visit(&mut app, "t1");
+    app.recent_agents.prompted("t2");
+    app.recent_agents.prompted("t3");
+    app.apply_recent_rank();
+    visit(&mut app, "t2");
+    // Prompted agents lead; the focused t2 stays at its rank, not first.
+    assert_eq!(panel(&app), ["t3", "t2", "t1"]);
+    assert_eq!(app.focused.as_deref(), Some("t2"));
+}
+
+#[tokio::test]
+async fn recent_sort_holds_still_while_stepping_then_resorts() {
+    let (mut app, now) = app_three();
+    sorted_by_recent(&mut app);
+    visit(&mut app, "t3");
+    visit(&mut app, "t2");
+    visit(&mut app, "t1");
+    assert_eq!(panel(&app), ["t1", "t2", "t3"]);
+    assert_eq!(press(&mut app).as_deref(), Some("t2"));
+    assert_eq!(panel(&app), ["t1", "t2", "t3"]);
+    later(&now, 300);
+    assert_eq!(press(&mut app).as_deref(), Some("t3"));
+    // The highlight is on t3, the rows have not moved.
+    assert_eq!(panel(&app), ["t1", "t2", "t3"]);
+    let focused: Vec<_> = app
+        .projection
+        .snapshot
+        .agents
+        .iter()
+        .filter(|a| a.focused)
+        .map(|a| a.pane_id.as_str())
+        .collect();
+    assert_eq!(focused, ["t3"]);
+    // The window passes: t3 becomes the newest.
+    later(&now, 1001);
+    app.refresh_projection();
+    assert_eq!(panel(&app), ["t3", "t1", "t2"]);
+}
+
+#[tokio::test]
+async fn the_sort_toggle_includes_recent_only_when_it_is_in_use() {
+    use crate::config::AgentPanelSortConfig as S;
+    let (mut app, _now) = app_three();
+    app.flip_agent_sort();
+    assert_eq!(app.shell.agent_panel_sort, S::Spaces);
+    app.flip_agent_sort();
+    assert_eq!(app.shell.agent_panel_sort, S::Priority);
+    app.agent_panel_sort_recent = true;
+    app.flip_agent_sort();
+    assert_eq!(app.shell.agent_panel_sort, S::Spaces);
+    app.flip_agent_sort();
+    assert_eq!(app.shell.agent_panel_sort, S::Recent);
+    app.flip_agent_sort();
+    assert_eq!(app.shell.agent_panel_sort, S::Priority);
+}

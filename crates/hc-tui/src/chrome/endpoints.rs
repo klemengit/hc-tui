@@ -97,6 +97,16 @@ pub(crate) fn aggregate_agent_rows<'a>(
             )
         });
     }
+    if sort == crate::config::AgentPanelSortConfig::Recent {
+        rows.sort_by_key(|row| {
+            (
+                row.endpoint.stale(),
+                row.agent.recent_rank.unwrap_or(usize::MAX),
+                std::cmp::Reverse(status_priority(row.agent.agent_status)),
+                std::cmp::Reverse(row.recency),
+            )
+        });
+    }
     let _ = active_endpoint_id;
     rows
 }

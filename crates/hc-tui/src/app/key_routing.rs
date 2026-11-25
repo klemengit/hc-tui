@@ -98,6 +98,7 @@ impl App {
                 {
                     self.recent_agents.prompted(&focused);
                     self.persist_recent_agents();
+                    self.apply_recent_rank();
                 }
                 let resulting = self.key_context();
                 let plan = self.pane_leases.complete_press(

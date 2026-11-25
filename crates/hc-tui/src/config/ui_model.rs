@@ -16,6 +16,8 @@ pub enum AgentPanelSortConfig {
     Spaces,
     #[default]
     Priority,
+    /// The `[keys] recent_agent` order: hc-tui's own value.
+    Recent,
 }
 
 /// Which agents `[ui.sidebar.spaces] agents` lists under their space row.

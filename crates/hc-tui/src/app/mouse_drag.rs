@@ -239,14 +239,20 @@ impl App {
     }
 
     /// Agent-panel sort toggle: flips the runtime sort between the
-    /// two reference orders and remembers the choice.
+    /// two reference orders and remembers the choice. When the config or a
+    /// saved choice uses `recent`, it joins the cycle.
     pub(in crate::app) fn flip_agent_sort(&mut self) {
         self.agent_panel_sort_manual = true;
         use crate::config::AgentPanelSortConfig as S;
+        let with_recent = self.agent_panel_sort_recent;
         self.shell.agent_panel_sort = match self.shell.agent_panel_sort {
+            S::Spaces if with_recent => S::Recent,
             S::Spaces => S::Priority,
+            S::Priority if with_recent => S::Spaces,
             S::Priority => S::Spaces,
+            S::Recent => S::Priority,
         };
+        self.apply_recent_rank();
         self.persist_chrome_preferences();
     }
 

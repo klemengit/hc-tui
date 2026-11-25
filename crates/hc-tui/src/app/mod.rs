@@ -262,6 +262,9 @@ pub struct App {
     /// persisted as `preferences.sidebar_section_split`.
     sidebar_section_split_manual: bool,
     agent_panel_sort_manual: bool,
+    /// The config or a saved choice sets `agent_panel_sort = "recent"`, so
+    /// the sort toggle includes it.
+    agent_panel_sort_recent: bool,
     /// Active chrome drag grab (`ChromeDrag`).
     chrome_drag: Option<mouse::ChromeDrag>,
     pane_mouse_gesture: Option<pane_mouse::Gesture>,

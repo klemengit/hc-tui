@@ -75,10 +75,19 @@ impl App {
     }
 
     fn navigate_endpoint_agent(&mut self, action: A) {
+        // Next and previous agent keep to space order under "recent": that
+        // panel reorders on every focus change, so stepping down it would
+        // bounce between two agents.
+        let sort = match (self.shell.agent_panel_sort, action) {
+            (crate::config::AgentPanelSortConfig::Recent, A::PreviousAgent | A::NextAgent) => {
+                crate::config::AgentPanelSortConfig::Spaces
+            }
+            (sort, _) => sort,
+        };
         let agents = crate::chrome::endpoints::online_agent_targets(
             &self.projection.endpoints,
             &self.projection.active_endpoint_id,
-            self.shell.agent_panel_sort,
+            sort,
         );
         if agents.is_empty() {
             return;

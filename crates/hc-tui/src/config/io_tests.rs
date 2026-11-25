@@ -42,6 +42,7 @@ fn agent_panel_sort_defaults_to_priority_with_explicit_values_intact() {
         ("spaces", AgentPanelSortConfig::Spaces),
         ("workspaces", AgentPanelSortConfig::Spaces),
         ("priority", AgentPanelSortConfig::Priority),
+        ("recent", AgentPanelSortConfig::Recent),
     ] {
         let loaded = load_text(&format!("[ui]\nagent_panel_sort = '{value}'\n"));
         assert_eq!(loaded.config.ui.agent_panel_sort, expected, "{value}");

@@ -72,7 +72,7 @@ pub struct UiConfig {
     pub tab_bar_right_separator: String,
     /// Format for the outer terminal window title.
     pub window_title: String,
-    /// Agent sidebar ordering. Saved values are "spaces" or "priority". Default: "priority".
+    /// Agent sidebar ordering. Saved values are "spaces", "priority" or "recent" (the `recent_agent` order, hc-tui only). Default: "priority".
     pub agent_panel_sort: AgentPanelSortConfig,
     /// Head each space's agents with the space's name when the agent panel
     /// is sorted by space, as the herdr app's grouped list does. Default: false.

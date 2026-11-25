@@ -40,6 +40,9 @@ impl App {
             .map(|split| split.clamp(0.1, 0.9))
             .unwrap_or(0.5);
         let mut shell = shell;
+        let agent_panel_sort_recent = shell.agent_panel_sort
+            == crate::config::AgentPanelSortConfig::Recent
+            || preferences.agent_panel_sort == Some(crate::config::AgentPanelSortConfig::Recent);
         if let Some(sort) = preferences.agent_panel_sort {
             shell.agent_panel_sort = sort;
         }
@@ -150,6 +153,7 @@ impl App {
             sidebar_collapsed_manual,
             sidebar_section_split_manual,
             agent_panel_sort_manual,
+            agent_panel_sort_recent,
             chrome_drag: None,
             pane_mouse_gesture: None,
             selection: None,

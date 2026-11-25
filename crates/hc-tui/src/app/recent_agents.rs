@@ -257,6 +257,26 @@ impl RecentAgents {
         crate::preferences::store_json(&path, &self.to_file())
     }
 
+    /// The order the agents panel shows under `agent_panel_sort =
+    /// "recent"`. A run of presses does not reorder the list (the agent it
+    /// landed on is committed only when it ends), so the panel holds still
+    /// while the highlight steps. A run whose window has passed ends here.
+    pub(super) fn display_order(
+        &mut self,
+        by: RecentAgentOrderConfig,
+        window: Duration,
+    ) -> Vec<String> {
+        let now = (self.clock)();
+        if self
+            .step
+            .as_ref()
+            .is_some_and(|step| now.saturating_duration_since(step.last_press) >= window)
+        {
+            self.end_step();
+        }
+        self.ranked(by)
+    }
+
     fn landed(&self) -> Option<&str> {
         self.step.as_ref().map(|step| step.ring[step.pos].as_str())
     }
@@ -338,6 +358,34 @@ impl RecentAgents {
 }
 
 impl super::App {
+    /// Under `agent_panel_sort = "recent"`, writes each agent's place in the
+    /// `recent_agent` list into the projection for the agents panel.
+    pub(super) fn apply_recent_rank(&mut self) {
+        if self.shell.agent_panel_sort != crate::config::AgentPanelSortConfig::Recent {
+            return;
+        }
+        let window = Duration::from_millis(self.shell.recent_agent_window_ms);
+        let order = self
+            .recent_agents
+            .display_order(self.shell.recent_agent_order, window);
+        let rank: HashMap<&str, usize> = order
+            .iter()
+            .enumerate()
+            .map(|(rank, id)| (id.as_str(), rank))
+            .collect();
+        let snapshots = std::iter::once(&mut self.projection.snapshot).chain(
+            self.projection
+                .endpoints
+                .iter_mut()
+                .filter_map(|endpoint| endpoint.snapshot.as_deref_mut()),
+        );
+        for snapshot in snapshots {
+            for agent in &mut snapshot.agents {
+                agent.recent_rank = rank.get(agent.pane_id.as_str()).copied();
+            }
+        }
+    }
+
     /// Writes the recent-agent times when `[ui] recent_agent_persist` is on
     /// and they changed. A failed write is a notice, once per change.
     pub(super) fn persist_recent_agents(&mut self) {

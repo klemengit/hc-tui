@@ -22,6 +22,10 @@ All notable changes to hc-tui are documented here. The format follows
 
 ### Added
 
+- `[ui] agent_panel_sort = "recent"`: the agents panel lists every agent in
+  the `[keys] recent_agent` order, with never-focused agents last. The rows
+  stay put while `recent_agent` steps through them, so the highlight moves
+  down the list, and re-sort when the run ends.
 - `label` sidebar token for `[ui.sidebar.spaces]` and `[ui.sidebar.agents]`
   rows: shows a terminal label (`hc label`), optionally mapped to a symbol,
   for example `{ token = "label", name = "just-doc", map = { live = "◇" } }`.

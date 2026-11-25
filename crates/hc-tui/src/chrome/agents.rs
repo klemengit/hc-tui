@@ -30,6 +30,16 @@ pub(crate) fn ordered_agent_pane_ids(
             .collect();
     }
     let mut agents = snapshot.agents.iter().collect::<Vec<_>>();
+    if sort == crate::config::AgentPanelSortConfig::Recent {
+        // Agents never focused follow, in priority order.
+        agents.sort_by_key(|agent| {
+            (
+                agent.recent_rank.unwrap_or(usize::MAX),
+                std::cmp::Reverse(status_priority(agent.agent_status)),
+                std::cmp::Reverse(agent.state_change_seq),
+            )
+        });
+    }
     if sort == crate::config::AgentPanelSortConfig::Priority {
         agents.sort_by_key(|agent| {
             (
@@ -129,6 +139,7 @@ pub(crate) fn render_agent_panel_header(
     let sort_label = agent_view_label.unwrap_or(match config.agent_panel_sort {
         crate::config::AgentPanelSortConfig::Spaces => "grouped",
         crate::config::AgentPanelSortConfig::Priority => "priority",
+        crate::config::AgentPanelSortConfig::Recent => "recent",
     });
     let sort_width = display_width(sort_label).min(area.width);
     let sort_rect = Rect::new(
