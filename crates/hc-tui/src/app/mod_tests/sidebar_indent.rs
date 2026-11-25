@@ -81,6 +81,7 @@ const COMPACT: SidebarIndents = SidebarIndents {
     machine_indent: 0,
     space_padding: 0,
     agent_indent: 0,
+    agent_panel_padding: 0,
 };
 
 #[tokio::test]
@@ -121,6 +122,7 @@ async fn navigate_highlight_and_big_offsets_stay_inside_the_sidebar() {
             machine_indent: 8,
             space_padding: 8,
             agent_indent: 8,
+            agent_panel_padding: 8,
         },
     ] {
         let mut app = multi(Some(indents));
@@ -130,4 +132,28 @@ async fn navigate_highlight_and_big_offsets_stay_inside_the_sidebar() {
         assert!(lines.iter().all(|l| l.chars().count() <= 30));
         draw_to(&mut app, 24, 10);
     }
+}
+
+#[tokio::test]
+async fn agent_panel_padding_moves_the_panel_rows() {
+    let panel_lines = |padding: Option<u16>| {
+        let mut app = single(None);
+        app.shell.agent_panel = true;
+        app.shell.spaces.agents = SpaceAgentsConfig::None;
+        if let Some(padding) = padding {
+            app.shell.indents.agent_panel_padding = padding;
+        }
+        app.refresh_projection();
+        sidebar(&mut app)
+    };
+    let lines = panel_lines(None);
+    let title = lines.iter().position(|l| l.contains(" agents")).unwrap();
+    assert!(lines[title].starts_with(" agents"), "{lines:?}");
+    assert!(lines[title + 2].starts_with(" ● one"), "{lines:?}");
+    let lines = panel_lines(Some(0));
+    assert!(lines[title].starts_with("agents"), "{lines:?}");
+    assert!(lines[title + 2].starts_with("● one"), "{lines:?}");
+    let lines = panel_lines(Some(3));
+    assert!(lines[title].starts_with("   agents"), "{lines:?}");
+    assert!(lines[title + 2].starts_with("   ● one"), "{lines:?}");
 }

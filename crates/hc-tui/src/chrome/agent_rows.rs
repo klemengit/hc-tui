@@ -107,7 +107,7 @@ pub(super) fn render_space_header(
         rect.x,
         y,
         rect.width,
-        &format!(" {label}"),
+        &format!("{}{label}", " ".repeat(config.indents.agent_panel_padding.into())),
         Style::default()
             .fg(config.palette.overlay0)
             .add_modifier(Modifier::DIM),
@@ -194,7 +194,15 @@ pub(crate) fn render_agent_row(
     row: &AgentRow,
     config: &super::ClientShellConfig,
 ) {
-    render_agent_row_indented(buffer, rect, row, config, 0, false, None);
+    render_agent_row_at(
+        buffer,
+        rect,
+        row,
+        config,
+        config.indents.agent_panel_padding,
+        false,
+        None,
+    );
 }
 
 /// `render_agent_row` shifted right by `indent` columns, for an agent drawn
@@ -205,6 +213,20 @@ pub(crate) fn render_agent_row_indented(
     row: &AgentRow,
     config: &super::ClientShellConfig,
     indent: u16,
+    cursor: bool,
+    looks: Option<&super::row_look::SidebarLooks>,
+) {
+    render_agent_row_at(buffer, rect, row, config, indent + 1, cursor, looks);
+}
+
+/// Draws the row with `lead` blank columns before the first line's state
+/// icon; further lines sit two columns deeper.
+fn render_agent_row_at(
+    buffer: &mut Buffer,
+    rect: Rect,
+    row: &AgentRow,
+    config: &super::ClientShellConfig,
+    lead: u16,
     cursor: bool,
     looks: Option<&super::row_look::SidebarLooks>,
 ) {
@@ -241,7 +263,7 @@ pub(crate) fn render_agent_row_indented(
         row.rows.clone()
     };
     for (index, tokens) in rows.iter().take(rect.height as usize).enumerate() {
-        let indent = usize::from(indent) + if index == 0 { 1 } else { 3 };
+        let indent = usize::from(lead) + if index == 0 { 0 } else { 2 };
         let mut spans = vec![ratatui::text::Span::raw(" ".repeat(indent))];
         spans.extend(resolved_token_spans(
             tokens,
@@ -268,7 +290,7 @@ pub(crate) fn render_agent_row_indented(
         looks.paint(
             buffer,
             shown,
-            (rect.x + indent, rect.y),
+            (rect.x + lead.saturating_sub(1), rect.y),
             false,
             row.focused,
             cursor,

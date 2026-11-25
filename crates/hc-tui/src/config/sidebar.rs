@@ -569,6 +569,9 @@ pub struct SidebarConfig {
     /// hc-tui's own key: columns an agent row under a space is indented
     /// by, on top of the row's own padding. Default: 2.
     pub agent_indent: u16,
+    /// hc-tui's own key: blank columns before each row of the agents
+    /// panel (and its title and space headers). Default: 1.
+    pub agent_panel_padding: u16,
     /// hc-tui's own key: the look of the space and agent row the focused
     /// terminal is in. Default: none (the theme's active row).
     pub focused_style: SidebarRowStyle,
@@ -587,6 +590,7 @@ impl Default for SidebarConfig {
             machine_indent: 2,
             space_padding: 1,
             agent_indent: 2,
+            agent_panel_padding: 1,
             focused_style: SidebarRowStyle::default(),
             cursor_style: SidebarRowStyle::default(),
             open_style: SidebarRowStyle::default(),
@@ -602,6 +606,7 @@ pub struct SidebarIndents {
     pub machine_indent: u16,
     pub space_padding: u16,
     pub agent_indent: u16,
+    pub agent_panel_padding: u16,
 }
 
 impl SidebarConfig {
@@ -612,6 +617,7 @@ impl SidebarConfig {
             machine_indent: self.machine_indent.min(MAX),
             space_padding: self.space_padding.min(MAX),
             agent_indent: self.agent_indent.min(MAX),
+            agent_panel_padding: self.agent_panel_padding.min(MAX),
         }
     }
 }

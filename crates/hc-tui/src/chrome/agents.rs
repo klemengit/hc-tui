@@ -131,7 +131,7 @@ pub(crate) fn render_agent_panel_header(
         area.x,
         area.y + 1,
         area.width,
-        " agents",
+        &format!("{}agents", " ".repeat(config.indents.agent_panel_padding.into())),
         Style::default()
             .fg(config.palette.overlay0)
             .add_modifier(Modifier::BOLD),

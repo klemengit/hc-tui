@@ -231,18 +231,20 @@ fn sidebar_offsets_default_to_the_herdr_layout_and_parse() {
             defaults.machine_padding,
             defaults.machine_indent,
             defaults.space_padding,
-            defaults.agent_indent
+            defaults.agent_indent,
+            defaults.agent_panel_padding
         ),
-        (1, 2, 1, 2)
+        (1, 2, 1, 2, 1)
     );
     let loaded = load_text(
-        "[ui.sidebar]\nmachine_padding = 0\nmachine_indent = 1\nspace_padding = 0\nagent_indent = 99\n",
+        "[ui.sidebar]\nmachine_padding = 0\nmachine_indent = 1\nspace_padding = 0\nagent_indent = 99\nagent_panel_padding = 99\n",
     );
     assert!(loaded.diagnostics.is_empty(), "{:?}", loaded.diagnostics);
     let indents = loaded.config.ui.sidebar.indents();
     assert_eq!(indents.machine_padding, 0);
     assert_eq!(indents.machine_indent, 1);
     assert_eq!(indents.agent_indent, 8, "capped");
+    assert_eq!(indents.agent_panel_padding, 8, "capped");
 }
 
 #[test]
