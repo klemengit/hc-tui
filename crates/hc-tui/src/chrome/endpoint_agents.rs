@@ -90,6 +90,7 @@ pub(crate) fn render_expanded(
         target,
         PanelEntry::lines,
         |buffer, rect, entry, hits| match entry {
+            PanelEntry::Rule => super::agent_rows::render_pin_rule(buffer, rect, config),
             PanelEntry::Space { label, gap } => {
                 super::agents::render_space_header(buffer, rect, label, *gap, config);
             }
@@ -141,11 +142,14 @@ enum PanelEntry {
         gap: bool,
     },
     Agent(EndpointAgentRow),
+    /// A thin rule between the pinned agents and the others.
+    Rule,
 }
 
 impl PanelEntry {
     fn lines(&self) -> usize {
         match self {
+            PanelEntry::Rule => 1,
             PanelEntry::Space { gap, .. } => 1 + usize::from(*gap),
             PanelEntry::Agent(row) => row.agent.rows.len(),
         }
@@ -169,6 +173,13 @@ fn panel_entries(
     let mut entries = Vec::new();
     let mut current: Option<(ClientEndpointId, String)> = None;
     for row in agent_rows(endpoints, active_endpoint_id, config) {
+        if row.agent.pin.is_some() {
+            entries.push(PanelEntry::Agent(row));
+            continue;
+        }
+        if matches!(entries.last(), Some(PanelEntry::Agent(last)) if last.agent.pin.is_some()) {
+            entries.push(PanelEntry::Rule);
+        }
         if grouped && let Some(label) = row.space_label.clone() {
             let group = (row.endpoint_id.clone(), row.workspace_id.clone());
             if current.as_ref() != Some(&group) {

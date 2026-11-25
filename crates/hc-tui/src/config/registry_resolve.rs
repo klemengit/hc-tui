@@ -56,6 +56,8 @@ impl Config {
             next_agent: ActionKeybinds::default(),
             recent_agent: ActionKeybinds::default(),
             next_done_agent: ActionKeybinds::default(),
+            pin_agent: ActionKeybinds::default(),
+            next_pinned_agent: ActionKeybinds::default(),
             focus_agent: Vec::new(),
             new_tab: ActionKeybinds::default(),
             rename_tab: ActionKeybinds::default(),
@@ -187,6 +189,8 @@ impl Config {
             apply_action!(keybinds.next_agent, next_agent, source);
             apply_action!(keybinds.recent_agent, recent_agent, source);
             apply_action!(keybinds.next_done_agent, next_done_agent, source);
+            apply_action!(keybinds.pin_agent, pin_agent, source);
+            apply_action!(keybinds.next_pinned_agent, next_pinned_agent, source);
             apply_indexed!(
                 keybinds.focus_agent,
                 focus_agent,

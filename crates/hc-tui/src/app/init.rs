@@ -130,6 +130,10 @@ impl App {
                 Some(path) if shell.recent_agent_persist => recent_agents::RecentAgents::load(path),
                 _ => Default::default(),
             },
+            pins: match &shell.preferences_path {
+                Some(path) => pins::Pins::load(path),
+                None => Default::default(),
+            },
             popup_screen: None,
             pane_screen: None,
             peek: None,

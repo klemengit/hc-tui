@@ -106,6 +106,12 @@ pub struct UiConfig {
     /// prompted across a restart of hc-tui (a small state file; entries for
     /// closed agents are dropped). Default: false.
     pub recent_agent_persist: bool,
+    /// hc-tui's own key: the agents panel lists the pinned agents first, in
+    /// pin order with their number, above a rule. Default: false.
+    pub agent_panel_pins: bool,
+    /// hc-tui's own key: the most agents `pin_agent` keeps pinned; at the
+    /// limit a new pin is refused with a notice. 0 = no limit. Default: 0.
+    pub pin_limit: usize,
     /// Agent status indicator style. Saved values are "dots" or "symbols". Default: "dots".
     pub status_indicators: StatusIndicatorStyle,
     /// Expanded sidebar row composition.
@@ -154,6 +160,8 @@ impl Default for UiConfig {
             recent_agent_window_ms: 1000,
             recent_agent_order: RecentAgentOrderConfig::Focus,
             recent_agent_persist: false,
+            agent_panel_pins: false,
+            pin_limit: 0,
             status_indicators: StatusIndicatorStyle::Dots,
             sidebar: SidebarConfig::default(),
             accent: "cyan".into(),

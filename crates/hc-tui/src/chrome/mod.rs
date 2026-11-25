@@ -95,6 +95,10 @@ pub struct ClientShellConfig {
     pub recent_agent_order: crate::config::RecentAgentOrderConfig,
     /// `[ui] recent_agent_persist` — keep the recent-agent times across restarts.
     pub recent_agent_persist: bool,
+    /// `[ui] agent_panel_pins` — pinned agents lead the agents panel.
+    pub agent_panel_pins: bool,
+    /// `[ui] pin_limit` — most pinned agents; 0 = no limit.
+    pub pin_limit: usize,
     pub status_indicators: StatusIndicatorStyle,
     pub theme_name: String,
     pub theme_runtime: ThemeRuntimeConfig,
@@ -203,6 +207,8 @@ impl ClientShellConfig {
             recent_agent_window_ms: ui.recent_agent_window_ms,
             recent_agent_order: ui.recent_agent_order,
             recent_agent_persist: ui.recent_agent_persist,
+            agent_panel_pins: ui.agent_panel_pins,
+            pin_limit: ui.pin_limit,
             status_indicators: ui.status_indicators,
             theme_name,
             theme_runtime,

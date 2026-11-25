@@ -21,6 +21,9 @@ pub(crate) struct AgentRow {
     pub pane_id: String,
     pub status: AgentStatus,
     pub focused: bool,
+    /// Position in the pin list (0 = first) of a pinned agent, shown before
+    /// the status icon.
+    pub pin: Option<usize>,
     pub rows: Vec<Vec<ResolvedToken>>,
 }
 
@@ -34,11 +37,14 @@ pub(crate) enum PanelRow {
         gap: bool,
     },
     Agent(AgentRow),
+    /// A thin rule between the pinned agents and the others.
+    Rule,
 }
 
 impl PanelRow {
     pub(super) fn lines(&self) -> usize {
         match self {
+            PanelRow::Rule => 1,
             PanelRow::Space { gap, .. } => 1 + usize::from(*gap),
             PanelRow::Agent(row) => row.rows.len(),
         }
@@ -63,6 +69,13 @@ pub(crate) fn panel_rows(
         let Some(row) = agent_row(snapshot, &pane_id, config, None) else {
             continue;
         };
+        if row.pin.is_some() {
+            rows.push(PanelRow::Agent(row));
+            continue;
+        }
+        if pinned_before(&rows) {
+            rows.push(PanelRow::Rule);
+        }
         if grouped {
             let workspace = snapshot
                 .agents
@@ -87,6 +100,23 @@ pub(crate) fn panel_rows(
         rows.push(PanelRow::Agent(row));
     }
     rows
+}
+
+/// The rows so far end with a pinned agent: the rule goes next.
+pub(super) fn pinned_before(rows: &[PanelRow]) -> bool {
+    matches!(rows.last(), Some(PanelRow::Agent(row)) if row.pin.is_some())
+}
+
+/// The thin rule under the pinned agents, in the colour of the panel header's.
+pub(super) fn render_pin_rule(buffer: &mut Buffer, rect: Rect, config: &super::ClientShellConfig) {
+    put_text(
+        buffer,
+        rect.x,
+        rect.y,
+        rect.width,
+        &"─".repeat(rect.width as usize),
+        Style::default().fg(config.palette.surface_dim),
+    );
 }
 
 /// A space header: the space's name, dim, on the panel's last line of the
@@ -184,6 +214,9 @@ pub(crate) fn agent_row(
         pane_id: agent.pane_id.clone(),
         status: agent.agent_status,
         focused: agent.focused,
+        pin: agent
+            .pin_rank
+            .filter(|_| config.agent_panel_pins && snapshot.agent_view_label.is_none()),
         rows,
     })
 }
@@ -262,9 +295,20 @@ fn render_agent_row_at(
     } else {
         row.rows.clone()
     };
+    // A pinned row shows its number (1-9, blank after) before the icon and
+    // shifts its lines right by the same two columns.
+    let shift = if row.pin.is_some() { 2 } else { 0 };
+    let number = match row.pin {
+        Some(pin) if pin < 9 => format!("{} ", pin + 1),
+        _ => "  ".to_owned(),
+    };
     for (index, tokens) in rows.iter().take(rect.height as usize).enumerate() {
-        let indent = usize::from(lead) + if index == 0 { 0 } else { 2 };
-        let mut spans = vec![ratatui::text::Span::raw(" ".repeat(indent))];
+        let indent = usize::from(lead) + shift + if index == 0 { 0 } else { 2 };
+        let mut spans = vec![ratatui::text::Span::raw(" ".repeat(indent - shift))];
+        if shift > 0 {
+            let text = if index == 0 { number.clone() } else { "  ".to_owned() };
+            spans.push(ratatui::text::Span::styled(text, secondary));
+        }
         spans.extend(resolved_token_spans(
             tokens,
             icon,

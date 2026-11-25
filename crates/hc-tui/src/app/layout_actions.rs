@@ -8,8 +8,19 @@ impl App {
         // With several sidebar endpoints these actions cross machines
         // (the reference's `handle_endpoint_navigation`); the local
         // path below stays the single-endpoint behavior.
-        let done_jump = action == A::NextDoneAgent;
+        if action == A::PinAgent {
+            self.toggle_pin();
+            return;
+        }
+        let done_jump = matches!(action, A::NextDoneAgent | A::NextPinnedAgent);
         let action = match action {
+            A::NextPinnedAgent => match self.next_pinned_agent_index() {
+                Some(index) => A::FocusAgent(index),
+                None => {
+                    self.show_notice("Next pinned agent", "No pinned agents");
+                    return;
+                }
+            },
             A::NextDoneAgent => match self.next_done_agent_index() {
                 Some(index) => A::FocusAgent(index),
                 None => {

@@ -107,6 +107,8 @@ pub(crate) fn aggregate_agent_rows<'a>(
             )
         });
     }
+    // Pinned agents lead, in pin order (stable: the rest keep their sort).
+    rows.sort_by_key(|row| row.agent.pin_rank.unwrap_or(usize::MAX));
     let _ = active_endpoint_id;
     rows
 }

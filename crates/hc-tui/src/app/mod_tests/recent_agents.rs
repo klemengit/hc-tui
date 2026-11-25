@@ -731,3 +731,146 @@ async fn prompt_order_panel_does_not_move_when_focus_changes() {
     assert_eq!(panel(&app), before);
     assert_eq!(before, ["t1", "t2", "t3"]);
 }
+
+// ---- `[keys] pin_agent` / `next_pinned_agent`: the hand-made working set ----
+
+fn pin(app: &mut App, id: &str) -> Option<String> {
+    visit(app, id);
+    app.on_action(A::PinAgent, 100);
+    app.notice.as_ref().map(|n| n.body.clone())
+}
+
+fn pins(app: &App) -> Vec<&str> {
+    app.pins.ids().iter().map(String::as_str).collect()
+}
+
+fn next_pinned(app: &mut App) -> Option<String> {
+    app.on_action(A::NextPinnedAgent, 100);
+    app.focused.clone()
+}
+
+#[test]
+fn pin_keys_are_unbound_by_default() {
+    let keybinds = crate::config::Keybinds::default();
+    assert!(keybinds.pin_agent.labels().is_empty());
+    assert!(keybinds.next_pinned_agent.labels().is_empty());
+    assert!(!crate::config::UiConfig::default().agent_panel_pins);
+}
+
+#[tokio::test]
+async fn pin_agent_appends_and_unpinning_closes_the_gap() {
+    let (mut app, _now) = app_three();
+    assert_eq!(pin(&mut app, "t2").as_deref(), Some("Pinned 1"));
+    app.notice = None;
+    assert_eq!(pin(&mut app, "t3").as_deref(), Some("Pinned 2"));
+    app.notice = None;
+    assert_eq!(pin(&mut app, "t1").as_deref(), Some("Pinned 3"));
+    assert_eq!(pins(&app), ["t2", "t3", "t1"]);
+    app.notice = None;
+    assert_eq!(pin(&mut app, "t3").as_deref(), Some("Unpinned"));
+    assert_eq!(pins(&app), ["t2", "t1"]);
+    // A new pin goes to the end, not into the gap.
+    app.notice = None;
+    assert_eq!(pin(&mut app, "t3").as_deref(), Some("Pinned 3"));
+    assert_eq!(pins(&app), ["t2", "t1", "t3"]);
+    // Focusing agents reorders nothing.
+    visit(&mut app, "t2");
+    assert_eq!(pins(&app), ["t2", "t1", "t3"]);
+}
+
+#[tokio::test]
+async fn next_pinned_agent_cycles_in_pin_order_and_wraps() {
+    let (mut app, _now) = app_three();
+    visit(&mut app, "t1");
+    assert_eq!(next_pinned(&mut app).as_deref(), Some("t1"));
+    assert_eq!(
+        app.notice.as_ref().map(|n| n.body.as_str()),
+        Some("No pinned agents")
+    );
+    for id in ["t3", "t1"] {
+        pin(&mut app, id);
+    }
+    assert_eq!(pins(&app), ["t3", "t1"]);
+    // Not pinned: the first pin. Then the fixed order, wrapping.
+    visit(&mut app, "t2");
+    assert_eq!(next_pinned(&mut app).as_deref(), Some("t3"));
+    assert_eq!(next_pinned(&mut app).as_deref(), Some("t1"));
+    assert_eq!(next_pinned(&mut app).as_deref(), Some("t3"));
+    // The recent order the visits made does not matter.
+    assert_eq!(next_pinned(&mut app).as_deref(), Some("t1"));
+}
+
+#[tokio::test]
+async fn pinned_agents_lead_the_panel_above_a_rule() {
+    use crate::chrome::agents::{PanelRow, panel_rows};
+    let (mut app, _now) = app_three();
+    pin(&mut app, "t2");
+    pin(&mut app, "t1");
+    // Off by default: the panel ignores the pins.
+    assert_eq!(panel(&app), ["t3", "t2", "t1"]);
+    app.shell.agent_panel_pins = true;
+    app.refresh_projection();
+    app.apply_pin_rank();
+    assert_eq!(panel(&app), ["t2", "t1", "t3"]);
+    let rows = panel_rows(&app.projection.snapshot, &app.shell);
+    let shape: Vec<String> = rows
+        .iter()
+        .map(|row| match row {
+            PanelRow::Agent(a) => format!("{}:{:?}", a.pane_id, a.pin),
+            PanelRow::Rule => "rule".into(),
+            PanelRow::Space { .. } => "space".into(),
+        })
+        .collect();
+    assert_eq!(shape, ["t2:Some(0)", "t1:Some(1)", "rule", "t3:None"]);
+}
+
+#[tokio::test]
+async fn pins_persist_and_round_trip() {
+    let dir = TestDir::new("pins-roundtrip");
+    let prefs = dir.path().join("local-1.json");
+    let (mut app, _now) = app_three();
+    app.pins = crate::app::pins::Pins::load(&prefs);
+    pin(&mut app, "t3");
+    pin(&mut app, "t1");
+    // Always written, whatever `recent_agent_persist` says.
+    assert!(!app.shell.recent_agent_persist);
+    assert!(crate::app::pins::state_path(&prefs).exists());
+    let loaded = crate::app::pins::Pins::load(&prefs);
+    assert_eq!(loaded.ids(), ["t3", "t1"]);
+    // Unpinning is written too.
+    pin(&mut app, "t3");
+    assert_eq!(crate::app::pins::Pins::load(&prefs).ids(), ["t1"]);
+}
+
+#[tokio::test]
+async fn pins_of_agents_that_no_longer_exist_are_dropped() {
+    let dir = TestDir::new("pins-stale");
+    let prefs = dir.path().join("local-1.json");
+    std::fs::write(
+        crate::app::pins::state_path(&prefs),
+        r#"{"pins": ["t1", "t9", "t2"]}"#,
+    )
+    .unwrap();
+    let (mut app, _now) = app_three();
+    app.pins = crate::app::pins::Pins::load(&prefs);
+    assert_eq!(pins(&app), ["t1", "t9", "t2"]);
+    app.refresh_projection();
+    assert_eq!(pins(&app), ["t1", "t2"]);
+    assert_eq!(crate::app::pins::Pins::load(&prefs).ids(), ["t1", "t2"]);
+}
+
+#[tokio::test]
+async fn pin_limit_refuses_a_new_pin_but_always_allows_unpinning() {
+    assert_eq!(crate::config::UiConfig::default().pin_limit, 0);
+    let (mut app, _now) = app_three();
+    app.shell.pin_limit = 2;
+    pin(&mut app, "t1");
+    pin(&mut app, "t2");
+    app.notice = None;
+    assert_eq!(pin(&mut app, "t3").as_deref(), Some("2 pins: unpin one first"));
+    assert_eq!(pins(&app), ["t1", "t2"]);
+    app.notice = None;
+    assert_eq!(pin(&mut app, "t1").as_deref(), Some("Unpinned"));
+    app.notice = None;
+    assert_eq!(pin(&mut app, "t3").as_deref(), Some("Pinned 2"));
+}

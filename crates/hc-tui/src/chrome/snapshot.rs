@@ -135,6 +135,9 @@ pub struct ClientShellAgent {
     /// Position in the `recent_agent` list (0 = first); `None` for an agent
     /// never focused. Only set while `agent_panel_sort = "recent"`.
     pub recent_rank: Option<usize>,
+    /// Position in the pin list (0 = first); `None` for an agent not pinned.
+    /// Only set while `[ui] agent_panel_pins` is on.
+    pub pin_rank: Option<usize>,
     pub state_labels: Vec<(String, String)>,
     pub tokens: Vec<(String, String)>,
     pub focused: bool,

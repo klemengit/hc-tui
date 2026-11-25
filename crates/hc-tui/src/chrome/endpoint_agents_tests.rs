@@ -53,6 +53,7 @@ fn panel(
                 format!("{}[{label}]", if gap { "~" } else { "" })
             }
             super::PanelEntry::Agent(row) => row.agent.pane_id,
+            super::PanelEntry::Rule => "---".into(),
         })
         .collect()
 }

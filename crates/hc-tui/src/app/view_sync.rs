@@ -29,6 +29,7 @@ impl App {
     /// the newest entry of the `recent_agent` list.
     fn track_last_agent(&mut self) {
         self.verify_restored_recent_agents();
+        self.prune_pins();
         let Some(focused) = self.focused.as_deref() else {
             return;
         };
@@ -78,6 +79,7 @@ impl App {
         }
         self.track_last_agent();
         self.apply_recent_rank();
+        self.apply_pin_rank();
         self.update_tab_status(Instant::now());
         self.update_window_title();
         // The reference's `apply_active_snapshot` copy arms: pane loss

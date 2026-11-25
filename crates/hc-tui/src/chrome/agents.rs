@@ -48,6 +48,8 @@ pub(crate) fn ordered_agent_pane_ids(
             )
         });
     }
+    // Pinned agents lead, in pin order (stable: the rest keep their sort).
+    agents.sort_by_key(|agent| agent.pin_rank.unwrap_or(usize::MAX));
     agents
         .into_iter()
         .map(|agent| agent.pane_id.clone())
@@ -94,6 +96,7 @@ pub(crate) fn render_agent_panel(
         target,
         PanelRow::lines,
         |buffer, rect, row, hits| match row {
+            PanelRow::Rule => super::agent_rows::render_pin_rule(buffer, rect, config),
             PanelRow::Space { label, gap } => {
                 render_space_header(buffer, rect, label, *gap, config);
             }

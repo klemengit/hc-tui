@@ -273,6 +273,10 @@ pub struct Keybinds {
     pub recent_agent: ActionKeybinds,
     /// hc-tui's `keys.next_done_agent`: the next finished, unseen agent.
     pub next_done_agent: ActionKeybinds,
+    /// hc-tui's `keys.pin_agent`: pin or unpin the focused agent.
+    pub pin_agent: ActionKeybinds,
+    /// hc-tui's `keys.next_pinned_agent`: the next pinned agent, in pin order.
+    pub next_pinned_agent: ActionKeybinds,
     pub focus_agent: Vec<IndexedKeybind>,
     pub new_tab: ActionKeybinds,
     pub rename_tab: ActionKeybinds,

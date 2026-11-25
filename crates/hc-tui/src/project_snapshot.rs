@@ -189,6 +189,7 @@ pub(super) fn structured_snapshot_from_spaces(
                         // timestamps and turns are not chronology facts.
                         state_change_seq: 0,
                         recent_rank: None,
+                        pin_rank: None,
                         state_labels: Vec::new(),
                         tokens: Vec::new(),
                         focused,

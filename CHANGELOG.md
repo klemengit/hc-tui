@@ -25,6 +25,12 @@ All notable changes to hc-tui are documented here. The format follows
 
 ### Added
 
+- `[keys] pin_agent` and `next_pinned_agent` (unbound by default): a
+  hand-made working set. `pin_agent` pins the focused agent at the end of the
+  pin list or unpins it; `next_pinned_agent` focuses the next pin in that
+  fixed order, wrapping. `[ui] agent_panel_pins = true` lists the pinned agents
+  first in the agents panel, numbered, above a rule. `[ui] pin_limit` caps the
+  number of pins (default 0, no limit). Pins always persist.
 - `[keys] next_done_agent` (unbound by default) focuses the next finished,
   unseen agent in the `recent_agent` order; repeats go on, and wrap. With none
   finished it shows a short notice.

@@ -49,6 +49,7 @@ mod preferences;
 mod presentation;
 mod probe;
 mod reap;
+mod pins;
 mod recent_agents;
 mod reload;
 mod routing;
@@ -225,6 +226,8 @@ pub struct App {
     last_agents: std::collections::HashMap<(ClientEndpointId, String), String>,
     /// `[keys] recent_agent`: agents in the order they were last focused.
     recent_agents: recent_agents::RecentAgents,
+    /// `[keys] pin_agent`: the hand-pinned agents, in pin order.
+    pins: pins::Pins,
     popup_screen: Option<screen_file::ScreenFile>,
     pane_screen: Option<screen_file::ScreenFile>,
     /// The worker-peek overlay — herdr-app's `terminal-peek`.
