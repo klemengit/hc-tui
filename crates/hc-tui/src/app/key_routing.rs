@@ -88,6 +88,16 @@ impl App {
                 if target.is_some() && !self.pane.key(&key) {
                     target = None;
                 }
+                // A plain Enter that reached the focused agent is a prompt
+                // (`[ui] recent_agent_order = "prompt"`). Shift+Enter and
+                // other chords insert a newline or act otherwise.
+                if target.is_some()
+                    && key.input.key == hc_vt::Key::Enter
+                    && key.input.mods == hc_vt::Mods::NONE
+                    && let Some(focused) = self.focused.clone()
+                {
+                    self.recent_agents.prompted(&focused);
+                }
                 let resulting = self.key_context();
                 let plan = self.pane_leases.complete_press(
                     lease_key,

@@ -95,6 +95,9 @@ pub struct UiConfig {
     /// which the next press steps one agent further back instead of
     /// toggling. 0 makes every press toggle. Default: 1000.
     pub recent_agent_window_ms: u64,
+    /// hc-tui's own key: what orders the `recent_agent` list, "focus" (last
+    /// focused first) or "prompt" (last sent an Enter first). Default: "focus".
+    pub recent_agent_order: RecentAgentOrderConfig,
     /// Agent status indicator style. Saved values are "dots" or "symbols". Default: "dots".
     pub status_indicators: StatusIndicatorStyle,
     /// Expanded sidebar row composition.
@@ -140,6 +143,7 @@ impl Default for UiConfig {
             agent_cycle: AgentCycleConfig::All,
             seen_after_ms: 0,
             recent_agent_window_ms: 1000,
+            recent_agent_order: RecentAgentOrderConfig::Focus,
             status_indicators: StatusIndicatorStyle::Dots,
             sidebar: SidebarConfig::default(),
             accent: "cyan".into(),

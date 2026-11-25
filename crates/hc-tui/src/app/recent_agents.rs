@@ -3,10 +3,14 @@
 //! agent focused before this one; presses within `[ui]
 //! recent_agent_window_ms` of each other step further back without
 //! reordering the list, and the agent the run ends on becomes the newest.
+//! With `[ui] recent_agent_order = "prompt"` the list is ordered by the last
+//! Enter sent to each agent instead; focusing does not reorder it.
 //! In memory only.
 
 use std::sync::Arc;
 use std::time::{Duration, Instant};
+
+use crate::config::RecentAgentOrderConfig;
 
 /// Where `recent_agent` reads the time; tests inject their own.
 pub(super) type Clock = Arc<dyn Fn() -> Instant + Send + Sync>;
@@ -24,6 +28,8 @@ struct Step {
 pub(super) struct RecentAgents {
     /// Agent pane ids, most recently focused first.
     order: Vec<String>,
+    /// Agent pane ids, most recently prompted (Enter sent) first.
+    prompted: Vec<String>,
     step: Option<Step>,
     /// Counts presses, so a key handler can tell whether its key was one.
     pub(super) presses: u64,
@@ -34,6 +40,7 @@ impl Default for RecentAgents {
     fn default() -> Self {
         Self {
             order: Vec::new(),
+            prompted: Vec::new(),
             step: None,
             presses: 0,
             clock: Arc::new(Instant::now),
@@ -51,6 +58,27 @@ impl RecentAgents {
     fn touch(&mut self, id: &str) {
         self.order.retain(|known| known != id);
         self.order.insert(0, id.to_owned());
+    }
+
+    /// The user sent Enter to agent `id`: it becomes the newest prompted one.
+    pub(super) fn prompted(&mut self, id: &str) {
+        self.prompted.retain(|known| known != id);
+        self.prompted.insert(0, id.to_owned());
+    }
+
+    /// Known agents, most recent first, under `by`: prompted ones first
+    /// when ordering by prompt, then the focus order.
+    fn ranked(&self, by: RecentAgentOrderConfig) -> Vec<String> {
+        let mut ranked = Vec::new();
+        if by == RecentAgentOrderConfig::Prompt {
+            ranked.extend(self.prompted.iter().cloned());
+        }
+        for id in &self.order {
+            if !ranked.contains(id) {
+                ranked.push(id.clone());
+            }
+        }
+        ranked
     }
 
     fn landed(&self) -> Option<&str> {
@@ -84,6 +112,7 @@ impl RecentAgents {
         focused: Option<&str>,
         now: Instant,
         window: Duration,
+        by: RecentAgentOrderConfig,
     ) -> Option<String> {
         self.presses += 1;
         let chained = self.step.as_ref().is_some_and(|step| {
@@ -93,14 +122,16 @@ impl RecentAgents {
         if !chained {
             self.end_step();
             self.order.retain(|id| agents.contains(id));
+            self.prompted.retain(|id| agents.contains(id));
             let others = |id: &&String| Some(id.as_str()) != focused;
-            let mut ring: Vec<String> = self.order.iter().filter(others).cloned().collect();
+            let ranked = self.ranked(by);
+            let mut ring: Vec<String> = ranked.iter().filter(others).cloned().collect();
             // Agents never focused follow, in list order.
             ring.extend(
                 agents
                     .iter()
                     .filter(others)
-                    .filter(|id| !self.order.contains(id))
+                    .filter(|id| !ranked.contains(id))
                     .cloned(),
             );
             if ring.is_empty() {

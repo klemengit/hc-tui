@@ -641,3 +641,29 @@ fn the_label_token_parses_and_rejects_bad_use() {
         assert!(!load_text(bad).diagnostics.is_empty(), "{bad}");
     }
 }
+
+#[test]
+fn recent_agent_order_defaults_to_focus_and_parses() {
+    use crate::config::RecentAgentOrderConfig;
+    assert_eq!(
+        load_text("[ui]\nsidebar_width = 30\n")
+            .config
+            .ui
+            .recent_agent_order,
+        RecentAgentOrderConfig::Focus
+    );
+    for (value, expected) in [
+        ("focus", RecentAgentOrderConfig::Focus),
+        ("prompt", RecentAgentOrderConfig::Prompt),
+    ] {
+        let loaded = load_text(&format!("[ui]\nrecent_agent_order = '{value}'\n"));
+        assert_eq!(loaded.config.ui.recent_agent_order, expected, "{value}");
+        assert!(loaded.diagnostics.is_empty(), "{:?}", loaded.diagnostics);
+    }
+    let loaded = load_text("[ui]\nrecent_agent_order = 'last'\n");
+    assert_eq!(
+        loaded.config.ui.recent_agent_order,
+        RecentAgentOrderConfig::Focus
+    );
+    assert!(!loaded.diagnostics.is_empty());
+}

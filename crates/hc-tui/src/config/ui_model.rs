@@ -44,6 +44,18 @@ pub enum AgentCycleConfig {
     Active,
 }
 
+/// What orders the `recent_agent` list (`[ui] recent_agent_order`).
+/// hc-tui's own key.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum RecentAgentOrderConfig {
+    /// The agent last focused comes first.
+    #[default]
+    Focus,
+    /// The agent last sent an Enter comes first; focusing does not reorder.
+    Prompt,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Default)]
 #[serde(rename_all = "lowercase")]
 pub enum StatusIndicatorStyle {

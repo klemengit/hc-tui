@@ -185,3 +185,83 @@ async fn recent_agent_crosses_machines() {
     assert_eq!(press(&mut app).as_deref(), Some("host-a/t3"));
     assert_eq!(press(&mut app).as_deref(), Some("t1"));
 }
+
+fn enter(app: &mut App, mods: hc_vt::Mods) {
+    app.on_key(term_key(hc_vt::Key::Enter, mods, hc_vt::Action::Press), 100);
+}
+
+fn by_prompt() -> (App, Arc<Mutex<Instant>>) {
+    let (mut app, now) = app_three();
+    app.shell.recent_agent_order = crate::config::RecentAgentOrderConfig::Prompt;
+    (app, now)
+}
+
+#[tokio::test]
+async fn prompt_order_ignores_focus_and_follows_enter() {
+    let (mut app, now) = by_prompt();
+    visit(&mut app, "t1");
+    enter(&mut app, hc_vt::Mods::NONE);
+    visit(&mut app, "t2");
+    enter(&mut app, hc_vt::Mods::NONE);
+    // t3 is only visited, never prompted.
+    visit(&mut app, "t3");
+    later(&now, 2000);
+    // Most recently prompted other agent: t2, not the visited t3's focus order.
+    assert_eq!(press(&mut app).as_deref(), Some("t2"));
+    later(&now, 2000);
+    // On t2 now; t3 was not prompted so t1 (prompted) comes first.
+    assert_eq!(press(&mut app).as_deref(), Some("t1"));
+}
+
+#[tokio::test]
+async fn prompt_order_visiting_does_not_reorder() {
+    let (mut app, now) = by_prompt();
+    visit(&mut app, "t1");
+    enter(&mut app, hc_vt::Mods::NONE);
+    visit(&mut app, "t2");
+    enter(&mut app, hc_vt::Mods::NONE);
+    visit(&mut app, "t1");
+    visit(&mut app, "t3");
+    visit(&mut app, "t2");
+    later(&now, 2000);
+    // t1 was visited after t2's prompt, but t1 was prompted first.
+    assert_eq!(press(&mut app).as_deref(), Some("t1"));
+}
+
+#[tokio::test]
+async fn prompt_order_steps_deeper_without_reordering() {
+    let (mut app, now) = by_prompt();
+    for id in ["t1", "t2", "t3"] {
+        visit(&mut app, id);
+        enter(&mut app, hc_vt::Mods::NONE);
+    }
+    later(&now, 2000);
+    assert_eq!(press(&mut app).as_deref(), Some("t2"));
+    later(&now, 300);
+    assert_eq!(press(&mut app).as_deref(), Some("t1"));
+    later(&now, 300);
+    assert_eq!(press(&mut app).as_deref(), Some("t3"));
+}
+
+#[tokio::test]
+async fn prompt_order_only_plain_enter_counts() {
+    let (mut app, now) = by_prompt();
+    visit(&mut app, "t1");
+    enter(&mut app, hc_vt::Mods::NONE);
+    visit(&mut app, "t2");
+    enter(&mut app, hc_vt::Mods::SHIFT);
+    visit(&mut app, "t3");
+    later(&now, 2000);
+    assert_eq!(press(&mut app).as_deref(), Some("t1"));
+}
+
+#[tokio::test]
+async fn focus_order_ignores_prompts() {
+    let (mut app, now) = app_three();
+    visit(&mut app, "t1");
+    enter(&mut app, hc_vt::Mods::NONE);
+    visit(&mut app, "t2");
+    visit(&mut app, "t3");
+    later(&now, 2000);
+    assert_eq!(press(&mut app).as_deref(), Some("t2"));
+}

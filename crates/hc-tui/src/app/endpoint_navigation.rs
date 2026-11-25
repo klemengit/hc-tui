@@ -98,10 +98,13 @@ impl App {
                 let now = (self.recent_agents.clock)();
                 let window = std::time::Duration::from_millis(self.shell.recent_agent_window_ms);
                 let focused = self.focused.clone();
-                let Some(target) = self
-                    .recent_agents
-                    .press(&ids, focused.as_deref(), now, window)
-                else {
+                let Some(target) = self.recent_agents.press(
+                    &ids,
+                    focused.as_deref(),
+                    now,
+                    window,
+                    self.shell.recent_agent_order,
+                ) else {
                     return;
                 };
                 let Some(index) = ids.iter().position(|id| id == &target) else {
