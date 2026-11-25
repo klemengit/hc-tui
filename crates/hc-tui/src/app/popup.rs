@@ -126,7 +126,14 @@ impl App {
                         .and_then(|s| s.split_once('/').map(|(m, _)| m.to_owned()))
                 };
                 let screen = self.stage_screen(command);
-                let prefix = super::creation::export_prefix(&self.command_env(screen.as_ref()));
+                // Only a command that names the variables gets the `export`
+                // prefix, so any other line goes out unchanged (the target
+                // machine may not run a POSIX shell).
+                let prefix = if command.command.contains("HC_FOCUSED_") {
+                    super::creation::export_prefix(&self.command_env(screen.as_ref()))
+                } else {
+                    String::new()
+                };
                 self.submit_action(Action::Exec {
                     line: format!("{prefix}{}", command.command),
                     machine,
