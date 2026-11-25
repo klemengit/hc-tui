@@ -74,6 +74,8 @@ All notable changes to hc-tui are documented here. The format follows
   this one, so it toggles between two agents; presses within
   `[ui] recent_agent_window_ms` (default `1000`) step further back in the order
   agents were last focused, across machines. Works as `"ctrl+tab"`.
+- `[ui] goto_recent` (default `0`): a number above `0` shows that many recent
+  agents at the top of the Go to list; keys `1`-`9` open them.
 - `[ui] recent_agent_order` (default `"focus"`): `"prompt"` orders the
   `recent_agent` list by the last Enter sent to each agent, not by focus.
 - `[ui] agent_cycle` (default `"all"`): `"active"` makes previous/next agent

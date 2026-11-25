@@ -7,6 +7,7 @@
 //! Enter sent to each agent instead; focusing does not reorder it.
 //! In memory only.
 
+use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -30,6 +31,9 @@ pub(super) struct RecentAgents {
     order: Vec<String>,
     /// Agent pane ids, most recently prompted (Enter sent) first.
     prompted: Vec<String>,
+    /// When each agent was last focused / last prompted.
+    focused_at: HashMap<String, Instant>,
+    prompted_at: HashMap<String, Instant>,
     step: Option<Step>,
     /// Counts presses, so a key handler can tell whether its key was one.
     pub(super) presses: u64,
@@ -41,6 +45,8 @@ impl Default for RecentAgents {
         Self {
             order: Vec::new(),
             prompted: Vec::new(),
+            focused_at: HashMap::new(),
+            prompted_at: HashMap::new(),
             step: None,
             presses: 0,
             clock: Arc::new(Instant::now),
@@ -58,12 +64,31 @@ impl RecentAgents {
     fn touch(&mut self, id: &str) {
         self.order.retain(|known| known != id);
         self.order.insert(0, id.to_owned());
+        self.focused_at.insert(id.to_owned(), (self.clock)());
     }
 
     /// The user sent Enter to agent `id`: it becomes the newest prompted one.
     pub(super) fn prompted(&mut self, id: &str) {
         self.prompted.retain(|known| known != id);
         self.prompted.insert(0, id.to_owned());
+        self.prompted_at.insert(id.to_owned(), (self.clock)());
+    }
+
+    /// The remembered agents under `by`, most recent first, each with the
+    /// time since it was last prompted (`prompt`, when it was) or focused.
+    pub(super) fn recent(&self, by: RecentAgentOrderConfig) -> Vec<(String, Option<Duration>)> {
+        let now = (self.clock)();
+        self.ranked(by)
+            .into_iter()
+            .map(|id| {
+                let at = (by == RecentAgentOrderConfig::Prompt)
+                    .then(|| self.prompted_at.get(&id))
+                    .flatten()
+                    .or_else(|| self.focused_at.get(&id));
+                let age = at.map(|at| now.saturating_duration_since(*at));
+                (id, age)
+            })
+            .collect()
     }
 
     /// Known agents, most recent first, under `by`: prompted ones first

@@ -667,3 +667,18 @@ fn recent_agent_order_defaults_to_focus_and_parses() {
     );
     assert!(!loaded.diagnostics.is_empty());
 }
+
+#[test]
+fn goto_recent_defaults_to_off_and_parses() {
+    assert_eq!(crate::config::UiConfig::default().goto_recent, 0);
+    assert_eq!(
+        load_text("[ui]\nsidebar_width = 30\n")
+            .config
+            .ui
+            .goto_recent,
+        0
+    );
+    let loaded = load_text("[ui]\ngoto_recent = 4\n");
+    assert_eq!(loaded.config.ui.goto_recent, 4);
+    assert!(loaded.diagnostics.is_empty(), "{:?}", loaded.diagnostics);
+}

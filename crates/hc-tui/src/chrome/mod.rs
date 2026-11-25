@@ -85,6 +85,8 @@ pub struct ClientShellConfig {
     pub agent_cycle: crate::config::AgentCycleConfig,
     /// `[ui] goto_footer_rule` — rule above the Go to overlay's footer.
     pub goto_footer_rule: bool,
+    /// `[ui] goto_recent` — agents in the Go to overlay's Recent block.
+    pub goto_recent: usize,
     /// `[ui] seen_after_ms` — dwell before a focused pane's completion is seen.
     pub seen_after_ms: u64,
     /// `[ui] recent_agent_window_ms` — how long quick `recent_agent` presses chain.
@@ -194,6 +196,7 @@ impl ClientShellConfig {
             agent_panel: ui.agent_panel,
             agent_cycle: ui.agent_cycle,
             goto_footer_rule: ui.goto_footer_rule,
+            goto_recent: ui.goto_recent,
             seen_after_ms: ui.seen_after_ms,
             recent_agent_window_ms: ui.recent_agent_window_ms,
             recent_agent_order: ui.recent_agent_order,

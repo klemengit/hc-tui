@@ -84,6 +84,10 @@ pub struct UiConfig {
     /// hc-tui's own key: draw a horizontal rule between the Go to list and
     /// its three footer lines. Default: false.
     pub goto_footer_rule: bool,
+    /// hc-tui's own key: how many recent agents the Go to list shows in a
+    /// "Recent" block at the top (keys 1-9 jump to them). 0 shows none.
+    /// Default: 0.
+    pub goto_recent: usize,
     /// hc-tui's own key: which agents `previous_agent` / `next_agent` step
     /// through, "all" or "active" (not idle or unknown). Default: "all".
     pub agent_cycle: AgentCycleConfig,
@@ -140,6 +144,7 @@ impl Default for UiConfig {
             agent_panel_space_headers: false,
             agent_panel: true,
             goto_footer_rule: false,
+            goto_recent: 0,
             agent_cycle: AgentCycleConfig::All,
             seen_after_ms: 0,
             recent_agent_window_ms: 1000,

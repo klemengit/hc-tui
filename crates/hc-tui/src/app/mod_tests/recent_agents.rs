@@ -265,3 +265,109 @@ async fn focus_order_ignores_prompts() {
     later(&now, 2000);
     assert_eq!(press(&mut app).as_deref(), Some("t2"));
 }
+
+// ---- `[ui] goto_recent`: the Recent block of the Go to list ----
+
+fn goto_app(n: usize) -> (App, Arc<Mutex<Instant>>) {
+    let (mut app, now) = app_three();
+    app.shell.goto_recent = n;
+    (app, now)
+}
+
+fn selected_pane(app: &App) -> Option<String> {
+    use crate::chrome::navigator::NavigatorTarget as T;
+    match app.navigator.as_ref()?.selected.as_ref()? {
+        T::Pane { pane_id, .. } | T::Recent { pane_id, .. } => Some(pane_id.clone()),
+        _ => None,
+    }
+}
+
+fn goto_screen(app: &mut App) -> String {
+    screen_lines(&draw_to(app, 120, 40)).join("\n")
+}
+
+#[tokio::test]
+async fn goto_recent_off_shows_no_block() {
+    let (mut app, _) = goto_app(0);
+    visit(&mut app, "t1");
+    visit(&mut app, "t2");
+    app.on_action(A::OpenNavigator, 100);
+    let navigator = app.navigator.as_ref().unwrap();
+    assert!(navigator.recent.is_empty());
+    assert_eq!(selected_pane(&app).as_deref(), Some("t2"));
+    assert!(!goto_screen(&mut app).contains("recent ·"));
+}
+
+#[tokio::test]
+async fn goto_recent_lists_mru_without_the_focused_agent() {
+    let (mut app, now) = goto_app(2);
+    visit(&mut app, "t1");
+    visit(&mut app, "t2");
+    visit(&mut app, "t3");
+    later(&now, 5 * 60 * 1000);
+    app.on_action(A::OpenNavigator, 100);
+    // Newest first, t3 (focused) excluded, limited to 2: t2 then t1.
+    let ids: Vec<_> = app
+        .navigator
+        .as_ref()
+        .unwrap()
+        .recent
+        .iter()
+        .map(|entry| entry.pane_id.as_str())
+        .collect();
+    assert_eq!(ids, ["t2", "t1"]);
+    // The cursor starts on the first recent row, like one Ctrl+Tab.
+    assert_eq!(selected_pane(&app).as_deref(), Some("t2"));
+    let body = goto_screen(&mut app);
+    assert!(body.contains("1-2 recent"), "{body}");
+    assert!(body.contains("5 min"), "{body}");
+    assert!(body.contains("─"), "{body}");
+    app.on_key(
+        term_key(hc_vt::Key::Enter, hc_vt::Mods::NONE, hc_vt::Action::Press),
+        100,
+    );
+    assert_eq!(app.focused.as_deref(), Some("t2"));
+    assert!(app.navigator.is_none());
+}
+
+#[tokio::test]
+async fn goto_recent_digit_jumps_and_updates_the_list() {
+    let (mut app, _) = goto_app(2);
+    visit(&mut app, "t1");
+    visit(&mut app, "t2");
+    visit(&mut app, "t3");
+    app.on_action(A::OpenNavigator, 100);
+    app.on_key(
+        term_key(
+            hc_vt::Key::Char('2'),
+            hc_vt::Mods::NONE,
+            hc_vt::Action::Press,
+        ),
+        100,
+    );
+    assert_eq!(app.focused.as_deref(), Some("t1"));
+    assert!(app.navigator.is_none());
+    assert_eq!(order(&app)[0], "t1");
+}
+
+#[tokio::test]
+async fn goto_recent_follows_prompt_order() {
+    let (mut app, _) = goto_app(1);
+    app.shell.recent_agent_order = crate::config::RecentAgentOrderConfig::Prompt;
+    visit(&mut app, "t1");
+    enter(&mut app, hc_vt::Mods::NONE);
+    visit(&mut app, "t2");
+    visit(&mut app, "t3");
+    app.on_action(A::OpenNavigator, 100);
+    assert_eq!(selected_pane(&app).as_deref(), Some("t1"));
+}
+
+#[test]
+fn age_text_units() {
+    use crate::chrome::navigator::age_text;
+    let secs = Duration::from_secs;
+    assert_eq!(age_text(secs(5)), "now");
+    assert_eq!(age_text(secs(120)), "2 min");
+    assert_eq!(age_text(secs(3600)), "1 h");
+    assert_eq!(age_text(secs(2 * 86400)), "2 d");
+}

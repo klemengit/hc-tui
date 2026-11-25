@@ -31,6 +31,13 @@ pub(crate) enum NavigatorTarget {
         endpoint_id: ClientEndpointId,
         pane_id: String,
     },
+    /// A row of the Recent block: opens the same pane as its `Pane` row.
+    Recent {
+        endpoint_id: ClientEndpointId,
+        pane_id: String,
+    },
+    /// The rule under the Recent block; never selected.
+    Rule,
 }
 
 #[derive(Debug)]
@@ -44,6 +51,37 @@ pub(crate) struct NavigatorRow {
     pub(crate) stale: bool,
     pub(crate) current: bool,
     pub(crate) target: NavigatorTarget,
+    /// Space and machine of a pane row, for the Recent block.
+    pub(crate) space: String,
+    pub(crate) machine: String,
+    /// Set on Recent block rows.
+    pub(crate) recent: Option<RecentInfo>,
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct RecentInfo {
+    /// The digit key that jumps here (1-9).
+    pub(crate) key: Option<char>,
+    /// Time since the agent was last prompted or focused, e.g. "2 min".
+    pub(crate) age: String,
+}
+
+/// One agent of the Recent block, taken when the overlay opens.
+#[derive(Debug, Clone)]
+pub(crate) struct RecentEntry {
+    pub(crate) pane_id: String,
+    pub(crate) age: Option<std::time::Duration>,
+}
+
+/// "now", "5 min", "2 h", "3 d".
+pub(crate) fn age_text(age: std::time::Duration) -> String {
+    let secs = age.as_secs();
+    match secs {
+        0..60 => "now".to_owned(),
+        60..3600 => format!("{} min", secs / 60),
+        3600..86400 => format!("{} h", secs / 3600),
+        _ => format!("{} d", secs / 86400),
+    }
 }
 
 /// The reference `ClientNavigatorOverlay`.
@@ -54,6 +92,8 @@ pub(crate) struct NavigatorState {
     pub(crate) selected: Option<NavigatorTarget>,
     pub(crate) scroll: usize,
     pub(crate) filter: Option<NavigatorFilter>,
+    /// `[ui] goto_recent`: the agents of the Recent block (empty: none).
+    pub(crate) recent: Vec<RecentEntry>,
 }
 
 pub(crate) fn navigator_rows(
@@ -194,6 +234,9 @@ pub(crate) fn navigator_rows(
                                     endpoint_id: endpoint.endpoint_id.clone(),
                                     pane_id: pane.pane_id.clone(),
                                 },
+                                space: workspace.label.clone(),
+                                machine: endpoint.label.clone(),
+                                recent: None,
                             });
                         }
                     }
@@ -215,6 +258,9 @@ pub(crate) fn navigator_rows(
                             endpoint_id: endpoint.endpoint_id.clone(),
                             workspace_id: workspace.workspace_id.clone(),
                         },
+                        space: String::new(),
+                        machine: String::new(),
+                        recent: None,
                     });
                     endpoint_rows.extend(children);
                 }
@@ -234,9 +280,73 @@ pub(crate) fn navigator_rows(
                     target: NavigatorTarget::Machine {
                         endpoint_id: endpoint.endpoint_id.clone(),
                     },
+                    space: String::new(),
+                    machine: String::new(),
+                    recent: None,
                 });
             }
             rows.extend(endpoint_rows);
+        }
+    }
+    if !filtering && !navigator.recent.is_empty() {
+        let mut block = Vec::new();
+        for entry in &navigator.recent {
+            let Some(row) = rows.iter().find(|row| {
+                !row.stale
+                    && matches!(&row.target, NavigatorTarget::Pane { pane_id, .. }
+                        if *pane_id == entry.pane_id)
+            }) else {
+                continue;
+            };
+            let NavigatorTarget::Pane {
+                endpoint_id,
+                pane_id,
+            } = &row.target
+            else {
+                continue;
+            };
+            block.push(NavigatorRow {
+                depth: 0,
+                label: row.label.clone(),
+                meta: row.meta.clone(),
+                detail: row.detail.clone(),
+                agent: row.agent.clone(),
+                status: row.status,
+                stale: false,
+                current: false,
+                target: NavigatorTarget::Recent {
+                    endpoint_id: endpoint_id.clone(),
+                    pane_id: pane_id.clone(),
+                },
+                space: row.space.clone(),
+                machine: if federated {
+                    row.machine.clone()
+                } else {
+                    String::new()
+                },
+                recent: Some(RecentInfo {
+                    key: char::from_digit(block.len() as u32 + 1, 10),
+                    age: entry.age.map(age_text).unwrap_or_default(),
+                }),
+            });
+        }
+        if !block.is_empty() {
+            block.push(NavigatorRow {
+                depth: 0,
+                label: String::new(),
+                meta: String::new(),
+                detail: String::new(),
+                agent: None,
+                status: None,
+                stale: false,
+                current: false,
+                target: NavigatorTarget::Rule,
+                space: String::new(),
+                machine: String::new(),
+                recent: None,
+            });
+            block.append(&mut rows);
+            rows = block;
         }
     }
     rows
@@ -250,7 +360,12 @@ pub(crate) fn navigator_selected_index(
         Some(target) => rows.iter().position(|row| row.target == *target),
         None => rows
             .iter()
-            .position(|row| matches!(row.target, NavigatorTarget::Pane { .. }))
+            .position(|row| {
+                matches!(
+                    row.target,
+                    NavigatorTarget::Recent { .. } | NavigatorTarget::Pane { .. }
+                )
+            })
             .or_else(|| (!rows.is_empty()).then_some(0)),
     }
 }

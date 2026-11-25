@@ -178,6 +178,17 @@ pub(crate) fn render_navigator_overlay(
         .take(body.height as usize)
     {
         let rect = Rect::new(body.x, body.y + (ix - scroll) as u16, row_width, 1);
+        if r.target == NavigatorTarget::Rule {
+            put_text(
+                b,
+                rect.x,
+                rect.y,
+                rect.width,
+                &"─".repeat(rect.width as usize),
+                Style::default().fg(p.surface1).bg(p.panel_bg),
+            );
+            continue;
+        }
         row_hits.push((rect, r.target.clone()));
         let st = if r.stale {
             Style::default()
@@ -216,7 +227,20 @@ pub(crate) fn render_navigator_overlay(
         let padding = u16::from(r.depth.saturating_sub(u8::from(is_pane))) * 2 + 1;
         let connector_x = rect.x + padding;
         let indent = format!("{:width$}{connector}", "", width = usize::from(padding));
-        let current = if r.current { "◆ " } else { "" };
+        let current = match r.recent.as_ref() {
+            Some(recent) => format!("{} ", recent.key.unwrap_or(' ')),
+            None if r.current => "◆ ".to_owned(),
+            None => String::new(),
+        };
+        // A Recent row ends in "space · machine · age" instead of the
+        // agent and status columns.
+        let tail = r.recent.as_ref().map(|recent| {
+            [r.space.as_str(), r.machine.as_str(), recent.age.as_str()]
+                .into_iter()
+                .filter(|part| !part.is_empty())
+                .collect::<Vec<_>>()
+                .join(" · ")
+        });
         let status = r.status.map(status_dot).unwrap_or_default();
         let status_separator = if status.is_empty() { "" } else { " " };
         let label = format!("{indent}{current}{status}{status_separator}{}", r.label);
@@ -226,7 +250,9 @@ pub(crate) fn render_navigator_overlay(
             st
         };
         b.set_style(rect, st);
-        let columns = if r.status.is_some() {
+        let columns = if let Some(tail) = tail.as_ref() {
+            display_width(tail).saturating_add(1).min(rect.width / 2)
+        } else if r.status.is_some() {
             if rect.width >= 64 {
                 24
             } else if rect.width >= 36 {
@@ -259,6 +285,14 @@ pub(crate) fn render_navigator_overlay(
                 },
             );
         }
+        if let Some(tail) = tail.as_ref() {
+            let style = if ix == selected {
+                st
+            } else {
+                st.fg(p.overlay0)
+            };
+            put_right_text(b, rect, rect.y, tail, style);
+        }
         if let Some(status) = r.status {
             let prefix = format!("{indent}{current}");
             let status_style = if r.stale || ix == selected {
@@ -279,7 +313,7 @@ pub(crate) fn render_navigator_overlay(
             } else {
                 st.fg(p.overlay0)
             };
-            if columns > 0 {
+            if columns > 0 && tail.is_none() {
                 put_text(
                     b,
                     rect.right() - columns + 1,
@@ -289,7 +323,7 @@ pub(crate) fn render_navigator_overlay(
                     meta_style,
                 );
             }
-            if columns == 24 {
+            if columns == 24 && tail.is_none() {
                 put_text(
                     b,
                     rect.right() - 11,
@@ -333,7 +367,7 @@ pub(crate) fn render_navigator_overlay(
                     })
             };
             put_right_text(b, rect, rect.y, &signal, signal_style);
-        } else if r.status.is_none() && !r.meta.is_empty() {
+        } else if r.status.is_none() && r.recent.is_none() && !r.meta.is_empty() {
             let label_width = display_width(&label).min(rect.width);
             let meta = Rect::new(
                 rect.x.saturating_add(label_width).saturating_add(1),
@@ -375,15 +409,29 @@ pub(crate) fn render_navigator_overlay(
             Style::default().fg(p.overlay0).bg(p.panel_bg),
         );
     }
+    let recent_keys = rows
+        .iter()
+        .filter(|row| {
+            row.recent
+                .as_ref()
+                .is_some_and(|recent| recent.key.is_some())
+        })
+        .count();
+    let recent_hint = match recent_keys {
+        0 => String::new(),
+        1 => "1 recent · ".to_owned(),
+        count => format!("1-{count} recent · "),
+    };
     let help = if n.search_focused {
         " search type · move ↑↓/ctrl+n/p · open enter · back esc".to_owned()
     } else if endpoints.len() > 1 {
         format!(
-            " ↑↓/j/k rows · ←→ workspace · {machine_keys} machine · / search · a/b/w/i/d filter · enter open · esc close"
+            " ↑↓/j/k rows · ←→ workspace · {machine_keys} machine · / search · a/b/w/i/d filter · {recent_hint}enter open · esc close"
         )
     } else {
-        " ↑↓/j/k rows · ←→ workspace · / search · a/b/w/i/d filter · enter open · esc close"
-            .to_owned()
+        format!(
+            " ↑↓/j/k rows · ←→ workspace · / search · a/b/w/i/d filter · {recent_hint}enter open · esc close"
+        )
     };
     put_text(
         b,

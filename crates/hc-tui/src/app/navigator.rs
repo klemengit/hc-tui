@@ -8,7 +8,7 @@ use crossterm::event::{KeyCode, KeyModifiers};
 use ratatui::layout::{Position, Rect};
 
 use crate::chrome::navigator::{
-    NavigatorFilter, NavigatorRow, NavigatorState, NavigatorTarget, navigator_rows,
+    NavigatorFilter, NavigatorRow, NavigatorState, NavigatorTarget, RecentEntry, navigator_rows,
     navigator_selected_index, selected_navigator_target,
 };
 
@@ -40,14 +40,41 @@ impl App {
     /// the row marked `current` — the focused pane.
     pub(super) fn open_navigator_overlay(&mut self) {
         let mut navigator = NavigatorState::default();
-        navigator.selected = navigator_rows(
+        if self.shell.goto_recent > 0 {
+            navigator.recent = self
+                .recent_agents
+                .recent(self.shell.recent_agent_order)
+                .into_iter()
+                .filter(|(id, _)| Some(id.as_str()) != self.focused.as_deref())
+                .map(|(pane_id, age)| RecentEntry { pane_id, age })
+                .collect();
+            // Only entries that show up count against the limit.
+            let rows = navigator_rows(
+                &self.projection.endpoints,
+                &self.projection.active_endpoint_id,
+                &navigator,
+            );
+            let shown = |entry: &RecentEntry| {
+                rows.iter().any(|row| {
+                    matches!(&row.target, NavigatorTarget::Recent { pane_id, .. }
+                        if *pane_id == entry.pane_id)
+                })
+            };
+            navigator.recent.retain(|entry| shown(entry));
+            navigator.recent.truncate(self.shell.goto_recent.min(9));
+        }
+        let rows = navigator_rows(
             &self.projection.endpoints,
             &self.projection.active_endpoint_id,
             &navigator,
-        )
-        .iter()
-        .find(|row| row.current)
-        .map(|row| row.target.clone());
+        );
+        // The Recent block, when shown, starts on its first row, so Enter
+        // goes where one `recent_agent` press would.
+        navigator.selected = rows
+            .iter()
+            .find(|row| matches!(row.target, NavigatorTarget::Recent { .. }))
+            .or_else(|| rows.iter().find(|row| row.current))
+            .map(|row| row.target.clone());
         self.navigator = Some(navigator);
     }
 
@@ -67,8 +94,16 @@ impl App {
             return;
         }
         let selected = navigator_selected_index(&rows, navigator).unwrap_or(0);
-        let next =
-            (selected as isize + delta).clamp(0, rows.len().saturating_sub(1) as isize) as usize;
+        let last = rows.len().saturating_sub(1) as isize;
+        let mut next = (selected as isize + delta).clamp(0, last) as usize;
+        if rows[next].target == NavigatorTarget::Rule {
+            // The rule under the Recent block is not a row to stop on.
+            let step = if delta < 0 { -1 } else { 1 };
+            next = (next as isize + step).clamp(0, last) as usize;
+            if rows[next].target == NavigatorTarget::Rule {
+                return;
+            }
+        }
         navigator.selected = Some(rows[next].target.clone());
     }
 
@@ -184,7 +219,9 @@ impl App {
         let endpoint_id = match &target {
             NavigatorTarget::Machine { endpoint_id }
             | NavigatorTarget::Workspace { endpoint_id, .. }
-            | NavigatorTarget::Pane { endpoint_id, .. } => endpoint_id.clone(),
+            | NavigatorTarget::Pane { endpoint_id, .. }
+            | NavigatorTarget::Recent { endpoint_id, .. } => endpoint_id.clone(),
+            NavigatorTarget::Rule => return,
         };
         let online = self.endpoint_is_online(&endpoint_id);
         if !online && !endpoint_id.is_local() {
@@ -216,9 +253,10 @@ impl App {
             } => {
                 self.focus_workspace(&endpoint_id, &workspace_id);
             }
-            NavigatorTarget::Pane { pane_id, .. } => {
+            NavigatorTarget::Pane { pane_id, .. } | NavigatorTarget::Recent { pane_id, .. } => {
                 self.focus_pane(pane_id);
             }
+            NavigatorTarget::Rule => {}
         }
         self.navigator = None;
     }
@@ -356,6 +394,22 @@ impl App {
                 navigator.query.clear();
                 navigator.filter = Some(filter);
                 navigator.selected = None;
+            }
+            return;
+        }
+        // 1-9 open the matching row of the Recent block.
+        if let KeyCode::Char(digit @ '1'..='9') = code
+            && modifiers.is_empty()
+        {
+            let target = self.navigator_rows_now().into_iter().find_map(|row| {
+                (row.recent.as_ref().and_then(|recent| recent.key) == Some(digit))
+                    .then_some(row.target)
+            });
+            if let Some(target) = target {
+                if let Some(navigator) = self.navigator.as_mut() {
+                    navigator.selected = Some(target);
+                }
+                self.accept_navigator_selection();
             }
             return;
         }
