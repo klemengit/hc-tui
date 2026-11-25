@@ -8,6 +8,17 @@ impl App {
         // With several sidebar endpoints these actions cross machines
         // (the reference's `handle_endpoint_navigation`); the local
         // path below stays the single-endpoint behavior.
+        let done_jump = action == A::NextDoneAgent;
+        let action = match action {
+            A::NextDoneAgent => match self.next_done_agent_index() {
+                Some(index) => A::FocusAgent(index),
+                None => {
+                    self.show_notice("Next done agent", "No finished agents");
+                    return;
+                }
+            },
+            action => action,
+        };
         if self.endpoint_navigation(action) {
             self.refresh_projection();
             self.mark_active_seen();
@@ -170,7 +181,7 @@ impl App {
                 };
                 if let Some(id) = ids.get(index) {
                     self.focused = Some(id.clone());
-                    if matches!(action, A::PreviousAgent | A::NextAgent | A::RecentAgent)
+                    if (done_jump || matches!(action, A::PreviousAgent | A::NextAgent | A::RecentAgent))
                         && !self.hit_map.agents.iter().any(|(_, visible)| visible == id)
                         && !self
                             .hit_map

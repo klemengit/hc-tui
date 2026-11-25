@@ -22,6 +22,9 @@ All notable changes to hc-tui are documented here. The format follows
 
 ### Added
 
+- `[keys] next_done_agent` (unbound by default) focuses the next finished,
+  unseen agent in the `recent_agent` order; repeats go on, and wrap. With none
+  finished it shows a short notice.
 - `[ui] agent_panel_sort = "recent"`: the agents panel lists every agent in
   the `[keys] recent_agent` order, with never-focused agents last. The rows
   stay put while `recent_agent` steps through them, so the highlight moves

@@ -590,3 +590,98 @@ async fn the_sort_toggle_includes_recent_only_when_it_is_in_use() {
     app.flip_agent_sort();
     assert_eq!(app.shell.agent_panel_sort, S::Priority);
 }
+
+// `[keys] next_done_agent`: the next finished, unseen agent in recent order.
+
+/// t1, t3, t4 are done (unseen), t2 working, t5 idle (seen).
+fn app_done() -> App {
+    let mut app = app_with_terms(vec![
+        unseen(spaced("t1", "done", "one")),
+        spaced("t2", "working", "one"),
+        unseen(spaced("t3", "done", "one")),
+        unseen(spaced("t4", "done", "two")),
+        spaced("t5", "idle", "two"),
+    ]);
+    pending_attach(&mut app);
+    app
+}
+
+fn unseen(mut term: hc_proto::terminal::Terminal) -> hc_proto::terminal::Terminal {
+    term.turn = 5;
+    term.labels.insert("herdr.seen".into(), "0".into());
+    term
+}
+
+fn next_done(app: &mut App) -> Option<String> {
+    app.on_action(A::NextDoneAgent, 100);
+    app.focused.clone()
+}
+
+#[test]
+fn next_done_agent_is_unbound_by_default() {
+    assert!(
+        crate::config::Keybinds::default()
+            .next_done_agent
+            .labels()
+            .is_empty()
+    );
+}
+
+#[tokio::test]
+async fn next_done_agent_follows_recent_order_and_wraps_over_seen_and_working() {
+    let mut app = app_done();
+    for id in ["t4", "t1", "t3", "t5"] {
+        visit(&mut app, id);
+    }
+    assert_eq!(order(&app), ["t5", "t3", "t1", "t4"]);
+    // t5 is seen and t2 working: neither is a target.
+    assert_eq!(next_done(&mut app).as_deref(), Some("t3"));
+    assert_eq!(next_done(&mut app).as_deref(), Some("t1"));
+    assert_eq!(next_done(&mut app).as_deref(), Some("t4"));
+    assert_eq!(next_done(&mut app).as_deref(), Some("t3"));
+    // Only what a normal focus does: the last agent is now the newest.
+    assert_eq!(order(&app), ["t3", "t4", "t1", "t5"]);
+}
+
+#[tokio::test]
+async fn next_done_agent_puts_agents_never_focused_after_in_priority_order() {
+    let mut app = app_done();
+    visit(&mut app, "t4");
+    visit(&mut app, "t5");
+    assert_eq!(next_done(&mut app).as_deref(), Some("t4"));
+    // t1 and t3 were never focused; both follow in the panel's order.
+    let panel = crate::chrome::agents::ordered_agent_pane_ids(
+        &app.projection.snapshot,
+        crate::config::AgentPanelSortConfig::Priority,
+    );
+    let first = panel.iter().find(|id| *id == "t1" || *id == "t3").unwrap();
+    assert_eq!(next_done(&mut app).as_deref(), Some(first.as_str()));
+}
+
+#[tokio::test]
+async fn next_done_agent_honours_the_prompt_order() {
+    let mut app = app_done();
+    app.shell.recent_agent_order = crate::config::RecentAgentOrderConfig::Prompt;
+    visit(&mut app, "t5");
+    app.recent_agents.prompted("t1");
+    app.recent_agents.prompted("t4");
+    app.recent_agents.prompted("t5");
+    assert_eq!(next_done(&mut app).as_deref(), Some("t4"));
+    assert_eq!(next_done(&mut app).as_deref(), Some("t1"));
+}
+
+#[tokio::test]
+async fn next_done_agent_with_none_done_only_shows_a_notice() {
+    let mut app = app_with_terms(vec![
+        spaced("t1", "idle", "one"),
+        spaced("t2", "working", "one"),
+    ]);
+    pending_attach(&mut app);
+    visit(&mut app, "t1");
+    assert_eq!(next_done(&mut app).as_deref(), Some("t1"));
+    assert_eq!(order(&app), ["t1"]);
+    assert_eq!(
+        app.notice.as_ref().map(|n| n.body.as_str()),
+        Some("No finished agents")
+    );
+}

@@ -73,6 +73,10 @@ pub(super) struct RecentAgents {
     focused_at: HashMap<String, Instant>,
     prompted_at: HashMap<String, Instant>,
     step: Option<Step>,
+    /// The last `next_done_agent` jump: the agent it chose and the ring it
+    /// walked, kept while that agent stays focused so repeats continue in
+    /// the same order although focusing reorders the list.
+    done_jump: Option<(String, Vec<String>)>,
     /// Counts presses, so a key handler can tell whether its key was one.
     pub(super) presses: u64,
     pub(super) clock: Clock,
@@ -95,6 +99,7 @@ impl Default for RecentAgents {
             focused_at: HashMap::new(),
             prompted_at: HashMap::new(),
             step: None,
+            done_jump: None,
             presses: 0,
             clock: Arc::new(Instant::now),
             path: None,
@@ -161,6 +166,45 @@ impl RecentAgents {
             }
         }
         ranked
+    }
+
+    /// `[keys] next_done_agent`: the agent after `focused` that `is_done`,
+    /// walking the `recent_agent` order (agents never in it follow, in
+    /// `agents` order), wrapping. Changes no order. `None` when no other
+    /// agent is done.
+    pub(super) fn next_done(
+        &mut self,
+        agents: &[String],
+        focused: Option<&str>,
+        by: RecentAgentOrderConfig,
+        is_done: impl Fn(&str) -> bool,
+    ) -> Option<String> {
+        let kept = self
+            .done_jump
+            .take()
+            .filter(|(target, _)| Some(target.as_str()) == focused)
+            .map(|(_, ring)| ring);
+        let mut ring = kept.unwrap_or_else(|| {
+            let ranked = self.ranked(by);
+            let mut ring: Vec<String> = ranked
+                .iter()
+                .filter(|id| agents.contains(id))
+                .cloned()
+                .collect();
+            ring.extend(agents.iter().filter(|id| !ranked.contains(id)).cloned());
+            ring
+        });
+        ring.retain(|id| agents.contains(id));
+        let len = ring.len();
+        let start = focused
+            .and_then(|f| ring.iter().position(|id| id == f))
+            .map_or(0, |at| at + 1);
+        let target = (0..len)
+            .map(|offset| &ring[(start + offset) % len])
+            .find(|id| Some(id.as_str()) != focused && is_done(id))
+            .cloned()?;
+        self.done_jump = Some((target.clone(), ring));
+        Some(target)
     }
 
     /// Reads the state file at `preferences_path`'s sibling and keeps
@@ -384,6 +428,60 @@ impl super::App {
                 agent.recent_rank = rank.get(agent.pane_id.as_str()).copied();
             }
         }
+    }
+
+    /// `[keys] next_done_agent`: the index, in the agents panel order the
+    /// focus keys count in, of the next agent whose status is `Done`.
+    pub(super) fn next_done_agent_index(&mut self) -> Option<usize> {
+        use crate::chrome::status::AgentStatus;
+        use crate::config::AgentPanelSortConfig as Sort;
+        let sort = self.shell.agent_panel_sort;
+        // (pane id, done) in the order `focus_agent` numbers them, and the
+        // same agents in priority order for the tail of the ring.
+        let (listed, priority): (Vec<String>, Vec<(String, bool)>) =
+            if self.projection.endpoints.len() > 1 {
+                let targets = |sort| {
+                    crate::chrome::endpoints::online_agent_targets(
+                        &self.projection.endpoints,
+                        &self.projection.active_endpoint_id,
+                        sort,
+                    )
+                };
+                (
+                    targets(sort).into_iter().map(|t| t.pane_id).collect(),
+                    targets(Sort::Priority)
+                        .into_iter()
+                        .map(|t| (t.pane_id, t.status == AgentStatus::Done))
+                        .collect(),
+                )
+            } else {
+                let snapshot = &self.projection.snapshot;
+                let done = |id: &str| {
+                    snapshot
+                        .agents
+                        .iter()
+                        .any(|a| a.pane_id == id && a.agent_status == AgentStatus::Done)
+                };
+                (
+                    crate::chrome::agents::ordered_agent_pane_ids(snapshot, sort),
+                    crate::chrome::agents::ordered_agent_pane_ids(snapshot, Sort::Priority)
+                        .into_iter()
+                        .map(|id| {
+                            let d = done(&id);
+                            (id, d)
+                        })
+                        .collect(),
+                )
+            };
+        let ids: Vec<String> = priority.iter().map(|(id, _)| id.clone()).collect();
+        let focused = self.focused.clone();
+        let target = self.recent_agents.next_done(
+            &ids,
+            focused.as_deref(),
+            self.shell.recent_agent_order,
+            |id| priority.iter().any(|(p, done)| p == id && *done),
+        )?;
+        listed.iter().position(|id| id == &target)
     }
 
     /// Writes the recent-agent times when `[ui] recent_agent_persist` is on

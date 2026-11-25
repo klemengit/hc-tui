@@ -45,6 +45,8 @@ pub enum KeybindAction {
     NextAgent,
     /// hc-tui's own: the most recently focused other agent.
     RecentAgent,
+    /// hc-tui's own: the next finished agent not yet seen.
+    NextDoneAgent,
     NewTab,
     RenameTab,
     PreviousTab,
@@ -121,6 +123,7 @@ pub fn resolve_non_indexed_action(
         (&keybinds.previous_agent, KeybindAction::PreviousAgent),
         (&keybinds.next_agent, KeybindAction::NextAgent),
         (&keybinds.recent_agent, KeybindAction::RecentAgent),
+        (&keybinds.next_done_agent, KeybindAction::NextDoneAgent),
         (&keybinds.new_tab, KeybindAction::NewTab),
         (&keybinds.rename_tab, KeybindAction::RenameTab),
         (&keybinds.previous_tab, KeybindAction::PreviousTab),

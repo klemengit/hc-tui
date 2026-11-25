@@ -115,6 +115,7 @@ pub struct KeysConfigOverlay {
     pub previous_agent: Option<BindingConfig>,
     pub next_agent: Option<BindingConfig>,
     pub recent_agent: Option<BindingConfig>,
+    pub next_done_agent: Option<BindingConfig>,
     pub focus_agent: Option<BindingConfig>,
     pub remote_image_paste: Option<String>,
     pub new_tab: Option<BindingConfig>,
@@ -205,6 +206,9 @@ pub struct KeysConfig {
     /// hc-tui's own key: focus the agent focused before this one; quick
     /// repeats step further back (`[ui] recent_agent_window_ms`). Unbound.
     pub recent_agent: BindingConfig,
+    /// hc-tui's own key: focus the next agent that is done and not yet
+    /// seen, in `recent_agent` order. Unbound.
+    pub next_done_agent: BindingConfig,
     pub focus_agent: BindingConfig,
     pub remote_image_paste: String,
     pub new_tab: BindingConfig,
@@ -282,6 +286,7 @@ impl Default for KeysConfig {
             previous_agent: BindingConfig::empty(),
             next_agent: BindingConfig::empty(),
             recent_agent: BindingConfig::empty(),
+            next_done_agent: BindingConfig::empty(),
             focus_agent: BindingConfig::empty(),
             remote_image_paste: "ctrl+v".into(),
             new_tab: BindingConfig::one("prefix+c"),
@@ -410,6 +415,7 @@ impl<'de> Deserialize<'de> for KeysConfig {
         apply_field!(previous_agent);
         apply_field!(next_agent);
         apply_field!(recent_agent);
+        apply_field!(next_done_agent);
         apply_field!(focus_agent);
         apply_field!(remote_image_paste);
         apply_field!(new_tab);
