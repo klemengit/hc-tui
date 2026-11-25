@@ -699,3 +699,11 @@ fn recent_agent_persist_defaults_to_off_and_parses() {
     assert!(loaded.config.ui.recent_agent_persist);
     assert!(loaded.diagnostics.is_empty(), "{:?}", loaded.diagnostics);
 }
+
+#[test]
+fn help_mode_keys_defaults_to_off_and_parses() {
+    assert!(!load_text("[ui]\nsidebar_width = 30\n").config.ui.help_mode_keys);
+    let loaded = load_text("[ui]\nhelp_mode_keys = true\n");
+    assert!(loaded.config.ui.help_mode_keys);
+    assert!(loaded.diagnostics.is_empty(), "{:?}", loaded.diagnostics);
+}

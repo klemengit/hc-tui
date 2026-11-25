@@ -33,11 +33,12 @@ fn help_lines(
     keybinds: &LiveKeybindConfig,
     query: &str,
     palette: &Palette,
+    mode_keys: bool,
 ) -> Vec<(usize, ratatui::text::Line<'static>)> {
     use ratatui::text::{Line, Span};
 
     let groups = crate::keybind_help::filter_keybind_help_groups(
-        crate::keybind_help::keybind_help_groups(&keybinds.keybinds, &keybinds.prefix),
+        crate::keybind_help::keybind_help_groups(&keybinds.keybinds, &keybinds.prefix, mode_keys),
         query,
     );
     let key_width = groups
@@ -59,7 +60,7 @@ fn help_lines(
     let mut lines = Vec::new();
     for (group, entries) in groups {
         lines.push((
-            group.len() + 1,
+            group.chars().count() + 1,
             Line::from(Span::styled(
                 format!(" {group}"),
                 Style::default()
@@ -98,6 +99,7 @@ pub(crate) fn render_help_overlay(
     h: &HelpState,
     k: &LiveKeybindConfig,
     p: &Palette,
+    mode_keys: bool,
 ) -> Option<HelpRender> {
     use ratatui::widgets::{Paragraph, Widget, Wrap};
 
@@ -158,7 +160,7 @@ pub(crate) fn render_help_overlay(
     };
 
     let body = Rect::new(i.x, i.y + 3, i.width, i.height.saturating_sub(5));
-    let lines = help_lines(k, &h.query, p);
+    let lines = help_lines(k, &h.query, p, mode_keys);
     let viewport_rows = usize::from(body.height.max(1));
     let wrapped_rows = |width: u16| {
         let width = usize::from(width.max(1));

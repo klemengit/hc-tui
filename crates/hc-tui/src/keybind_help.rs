@@ -9,7 +9,7 @@ use crate::{
 };
 
 pub(crate) type KeybindHelpEntry = (String, Cow<'static, str>);
-pub(crate) type KeybindHelpGroup = (&'static str, Vec<KeybindHelpEntry>);
+pub(crate) type KeybindHelpGroup = (Cow<'static, str>, Vec<KeybindHelpEntry>);
 
 /// The character a key types, for overlay shortcuts and text fields.
 pub(crate) fn keybind_help_text_char(key: &TerminalKey) -> Option<char> {
@@ -42,6 +42,10 @@ fn entry(key: impl Into<String>, label: &'static str) -> KeybindHelpEntry {
 
 fn binding_label(bindings: &ActionKeybinds) -> String {
     bindings.label().unwrap_or_else(|| "unset".to_owned())
+}
+
+fn bindings_or_unbound(bindings: &ActionKeybinds) -> String {
+    bindings.label().unwrap_or_else(|| "unbound".to_owned())
 }
 
 fn indexed_label(bindings: &[IndexedKeybind]) -> String {
@@ -77,10 +81,11 @@ fn indexed_range_prefix(bindings: &[IndexedKeybind]) -> Option<&str> {
 pub(crate) fn keybind_help_groups(
     keybinds: &Keybinds,
     prefixes: &[crate::config::KeyCombo],
+    mode_keys: bool,
 ) -> Vec<KeybindHelpGroup> {
-    let mut groups = vec![
+    let mut groups: Vec<KeybindHelpGroup> = vec![
         (
-            "global",
+            Cow::Borrowed("global"),
             vec![
                 entry(crate::config::format_prefix_combos(prefixes), "prefix mode"),
                 entry("ctrl+g", "lock / unlock keyboard shortcuts"),
@@ -95,7 +100,7 @@ pub(crate) fn keybind_help_groups(
             ],
         ),
         (
-            "navigation",
+            Cow::Borrowed("navigation"),
             vec![
                 entry("esc", "back"),
                 entry(
@@ -122,7 +127,7 @@ pub(crate) fn keybind_help_groups(
             ],
         ),
         (
-            "workspaces / tabs",
+            Cow::Borrowed("workspaces / tabs"),
             vec![
                 entry(
                     binding_label(&keybinds.workspace_picker),
@@ -168,7 +173,7 @@ pub(crate) fn keybind_help_groups(
             ],
         ),
         (
-            "panes",
+            Cow::Borrowed("panes"),
             vec![
                 entry(binding_label(&keybinds.split_vertical), "split vertical"),
                 entry(
@@ -215,7 +220,7 @@ pub(crate) fn keybind_help_groups(
 
     if !keybinds.custom_commands.is_empty() {
         groups.push((
-            "custom",
+            Cow::Borrowed("custom"),
             keybinds
                 .custom_commands
                 .iter()
@@ -233,7 +238,7 @@ pub(crate) fn keybind_help_groups(
         ));
     }
     if keybinds.navigate.tree
-        && let Some((_, entries)) = groups.iter_mut().find(|(name, _)| *name == "navigation")
+        && let Some((_, entries)) = groups.iter_mut().find(|(name, _)| name == "navigation")
     {
         entries.push(entry(
             format!(
@@ -260,8 +265,17 @@ pub(crate) fn keybind_help_groups(
             "next / previous machine",
         ));
     }
+    if mode_keys
+        && let Some((name, _)) = groups.iter_mut().find(|(name, _)| name == "navigation")
+    {
+        // `workspace_picker` enters navigate mode.
+        *name = Cow::Owned(format!(
+            "navigation · {}",
+            bindings_or_unbound(&keybinds.workspace_picker)
+        ));
+    }
     groups.push((
-        "hc-tui",
+        Cow::Borrowed("hc-tui"),
         vec![entry(binding_label(&keybinds.update), "update")],
     ));
     groups
@@ -287,4 +301,39 @@ pub(crate) fn filter_keybind_help_groups(
             (!entries.is_empty()).then_some((group, entries))
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn keybinds(text: &str) -> (Keybinds, Vec<crate::config::KeyCombo>) {
+        let root = crate::test_support::TestDir::new("hctui-help-test");
+        let path = root.join("config.toml");
+        std::fs::write(&path, text).unwrap();
+        let live = crate::config::load(&path).config.live_keybinds();
+        (live.keybinds, live.prefix)
+    }
+
+    fn navigation_header(text: &str, mode_keys: bool) -> String {
+        let (keybinds, prefix) = keybinds(text);
+        keybind_help_groups(&keybinds, &prefix, mode_keys)
+            .into_iter()
+            .map(|(name, _)| name.into_owned())
+            .find(|name| name.starts_with("navigation"))
+            .unwrap()
+    }
+
+    #[test]
+    fn mode_header_shows_the_entering_key_only_when_enabled() {
+        let text = "[keys]\nworkspace_picker = 'alt+e'\n";
+        assert_eq!(navigation_header(text, false), "navigation");
+        assert_eq!(navigation_header(text, true), "navigation · alt+e");
+    }
+
+    #[test]
+    fn mode_header_says_unbound_without_a_key() {
+        let text = "[keys]\nworkspace_picker = []\n";
+        assert_eq!(navigation_header(text, true), "navigation · unbound");
+    }
 }

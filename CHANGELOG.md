@@ -6,6 +6,12 @@ All notable changes to hc-tui are documented here. The format follows
 
 ## Unreleased
 
+### Added
+
+- `[ui] help_mode_keys = true` shows the key that enters navigate mode in
+  its group header of the keybinds help (`navigation · alt+e`, or
+  `· unbound`). Default `false`.
+
 ### Changed
 
 - A shown float (`Alt+F` popup) takes every key except its popup chords: the

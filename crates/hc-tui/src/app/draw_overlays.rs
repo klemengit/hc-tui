@@ -112,6 +112,7 @@ pub(super) fn render_overlays_and_cursor(
             &app.help_state,
             &app.live,
             &app.shell.palette,
+            app.shell.help_mode_keys,
         )
         .unwrap_or_default()
     } else {

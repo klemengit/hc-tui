@@ -112,6 +112,9 @@ pub struct UiConfig {
     /// hc-tui's own key: the most agents `pin_agent` keeps pinned; at the
     /// limit a new pin is refused with a notice. 0 = no limit. Default: 0.
     pub pin_limit: usize,
+    /// hc-tui's own key: the keybinds help (`prefix+?`) heads a mode group
+    /// with the key that enters the mode. Default: false.
+    pub help_mode_keys: bool,
     /// Agent status indicator style. Saved values are "dots" or "symbols". Default: "dots".
     pub status_indicators: StatusIndicatorStyle,
     /// Expanded sidebar row composition.
@@ -162,6 +165,7 @@ impl Default for UiConfig {
             recent_agent_persist: false,
             agent_panel_pins: false,
             pin_limit: 0,
+            help_mode_keys: false,
             status_indicators: StatusIndicatorStyle::Dots,
             sidebar: SidebarConfig::default(),
             accent: "cyan".into(),

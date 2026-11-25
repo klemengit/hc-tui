@@ -99,6 +99,8 @@ pub struct ClientShellConfig {
     pub agent_panel_pins: bool,
     /// `[ui] pin_limit` — most pinned agents; 0 = no limit.
     pub pin_limit: usize,
+    /// `[ui] help_mode_keys` — the help heads a mode group with its entering key.
+    pub help_mode_keys: bool,
     pub status_indicators: StatusIndicatorStyle,
     pub theme_name: String,
     pub theme_runtime: ThemeRuntimeConfig,
@@ -209,6 +211,7 @@ impl ClientShellConfig {
             recent_agent_persist: ui.recent_agent_persist,
             agent_panel_pins: ui.agent_panel_pins,
             pin_limit: ui.pin_limit,
+            help_mode_keys: ui.help_mode_keys,
             status_indicators: ui.status_indicators,
             theme_name,
             theme_runtime,
