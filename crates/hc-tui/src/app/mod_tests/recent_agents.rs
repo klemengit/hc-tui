@@ -371,3 +371,127 @@ fn age_text_units() {
     assert_eq!(age_text(secs(3600)), "1 h");
     assert_eq!(age_text(secs(2 * 86400)), "2 d");
 }
+
+// ---- `[ui] recent_agent_persist`: the times survive a restart ----
+
+use crate::app::recent_agents::{RecentAgents, RecentEntry, RecentFile, state_path};
+use crate::test_support::TestDir;
+
+/// A tracker with a fixed clock and wall time, writing beside `prefs`.
+fn persisted(prefs: &std::path::Path) -> RecentAgents {
+    let mut recent = RecentAgents::load(prefs);
+    let base = Instant::now();
+    recent.clock = Arc::new(move || base + Duration::from_secs(1000));
+    recent.wall_ms = Arc::new(|| 5_000_000);
+    recent
+}
+
+#[test]
+fn persist_round_trips_order_and_times() {
+    let dir = TestDir::new("recent-persist");
+    let prefs = dir.path().join("local-1.json");
+    let mut first = persisted(&prefs);
+    first.focused("t1");
+    first.focused("t2");
+    first.prompted("t1");
+    first.flush().unwrap();
+    assert!(state_path(&prefs).exists());
+
+    let second = persisted(&prefs);
+    let by = crate::config::RecentAgentOrderConfig::Prompt;
+    let ids = |r: &RecentAgents, by| {
+        r.recent(by)
+            .into_iter()
+            .map(|(id, _)| id)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(ids(&second, by), ["t1", "t2"]);
+    assert_eq!(
+        ids(&second, crate::config::RecentAgentOrderConfig::Focus),
+        ["t2", "t1"]
+    );
+    assert!(second.recent(by).iter().all(|(_, age)| age.is_some()));
+}
+
+#[test]
+fn persist_ignores_missing_and_corrupt_files() {
+    let dir = TestDir::new("recent-corrupt");
+    let prefs = dir.path().join("local-1.json");
+    let by = crate::config::RecentAgentOrderConfig::Focus;
+    assert!(persisted(&prefs).recent(by).is_empty());
+    for bad in ["", "not json", "{\"entries\": 3}", "[1,2]"] {
+        std::fs::write(state_path(&prefs), bad).unwrap();
+        assert!(persisted(&prefs).recent(by).is_empty(), "{bad}");
+    }
+}
+
+#[test]
+fn persist_drops_agents_that_no_longer_exist() {
+    let dir = TestDir::new("recent-stale");
+    let prefs = dir.path().join("local-1.json");
+    let mut recent = persisted(&prefs);
+    for id in ["t1", "t2", "host-b/t9"] {
+        recent.focused(id);
+    }
+    recent.prompted("t2");
+    recent.retain_live("", &["t1"]);
+    let by = crate::config::RecentAgentOrderConfig::Prompt;
+    let ids: Vec<_> = recent.recent(by).into_iter().map(|(id, _)| id).collect();
+    // t2 is gone; the other machine's agent is untouched.
+    assert_eq!(ids, ["host-b/t9", "t1"]);
+}
+
+#[tokio::test]
+async fn persist_stale_entries_are_pruned_once_agents_are_known() {
+    let dir = TestDir::new("recent-app");
+    let prefs = dir.path().join("local-1.json");
+    let file = RecentFile {
+        entries: ["t3", "t9"]
+            .iter()
+            .map(|id| RecentEntry {
+                id: (*id).into(),
+                focused_ms: Some(1),
+                prompted_ms: None,
+            })
+            .collect(),
+    };
+    crate::preferences::store_json(&state_path(&prefs), &file).unwrap();
+    let (mut app, _) = app_three();
+    app.recent_agents = RecentAgents::load(&prefs);
+    app.refresh_projection();
+    app.focused = Some("t1".into());
+    app.refresh_projection();
+    let ids: Vec<_> = app.recent_agents.order().to_vec();
+    assert!(ids.contains(&"t3".to_owned()) && !ids.contains(&"t9".to_owned()));
+}
+
+#[test]
+fn persist_keeps_only_the_newest_hundred() {
+    let dir = TestDir::new("recent-cap");
+    let prefs = dir.path().join("local-1.json");
+    let mut recent = persisted(&prefs);
+    for n in 0..150 {
+        recent.focused(&format!("t{n}"));
+    }
+    let file = recent.to_file();
+    assert_eq!(file.entries.len(), 100);
+    assert_eq!(file.entries[0].id, "t149");
+}
+
+#[tokio::test]
+async fn persist_is_off_by_default_and_writes_nothing() {
+    assert!(!crate::config::UiConfig::default().recent_agent_persist);
+    let dir = TestDir::new("recent-off");
+    let prefs = dir.path().join("local-1.json");
+    let (mut app, _) = app_three();
+    assert!(!app.shell.recent_agent_persist);
+    // Even a tracker that has a path writes only via the opt-in gate.
+    app.recent_agents = RecentAgents::load(&prefs);
+    visit(&mut app, "t1");
+    enter(&mut app, hc_vt::Mods::NONE);
+    assert!(!state_path(&prefs).exists());
+    // On: the same keystroke writes the file.
+    app.shell.recent_agent_persist = true;
+    enter(&mut app, hc_vt::Mods::NONE);
+    assert!(state_path(&prefs).exists());
+}

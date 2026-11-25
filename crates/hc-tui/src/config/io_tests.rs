@@ -682,3 +682,17 @@ fn goto_recent_defaults_to_off_and_parses() {
     assert_eq!(loaded.config.ui.goto_recent, 4);
     assert!(loaded.diagnostics.is_empty(), "{:?}", loaded.diagnostics);
 }
+
+#[test]
+fn recent_agent_persist_defaults_to_off_and_parses() {
+    assert!(!crate::config::UiConfig::default().recent_agent_persist);
+    assert!(
+        !load_text("[ui]\nsidebar_width = 30\n")
+            .config
+            .ui
+            .recent_agent_persist
+    );
+    let loaded = load_text("[ui]\nrecent_agent_persist = true\n");
+    assert!(loaded.config.ui.recent_agent_persist);
+    assert!(loaded.diagnostics.is_empty(), "{:?}", loaded.diagnostics);
+}

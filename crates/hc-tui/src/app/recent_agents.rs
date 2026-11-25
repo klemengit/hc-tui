@@ -5,13 +5,51 @@
 //! reordering the list, and the agent the run ends on becomes the newest.
 //! With `[ui] recent_agent_order = "prompt"` the list is ordered by the last
 //! Enter sent to each agent instead; focusing does not reorder it.
-//! In memory only.
+//! In memory, unless `[ui] recent_agent_persist = true` keeps the times in a
+//! small file next to the chrome preferences (see `RecentFile`).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use serde::{Deserialize, Serialize};
+
 use crate::config::RecentAgentOrderConfig;
+
+/// The most entries the state file keeps (the newest ones).
+const MAX_SAVED: usize = 100;
+
+/// One agent in the state file. `id` is the machine-qualified terminal
+/// address (`t7`, `host-b/t7`): the core keeps an address for the terminal's
+/// whole life, so it survives a restart of hc-tui. Times are ms since the
+/// epoch.
+#[derive(Clone, Debug, Default, PartialEq, Deserialize, Serialize)]
+pub(super) struct RecentEntry {
+    pub id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub focused_ms: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prompted_ms: Option<u64>,
+}
+
+/// The state file: `<state>/hc-tui/client-shell/<endpoint>.recent-agents.json`.
+#[derive(Clone, Debug, Default, PartialEq, Deserialize, Serialize)]
+pub(super) struct RecentFile {
+    #[serde(default)]
+    pub entries: Vec<RecentEntry>,
+}
+
+/// The state file beside an endpoint's preferences file.
+pub(super) fn state_path(preferences_path: &Path) -> PathBuf {
+    preferences_path.with_extension("recent-agents.json")
+}
+
+fn wall_now_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_millis() as u64)
+}
 
 /// Where `recent_agent` reads the time; tests inject their own.
 pub(super) type Clock = Arc<dyn Fn() -> Instant + Send + Sync>;
@@ -38,6 +76,15 @@ pub(super) struct RecentAgents {
     /// Counts presses, so a key handler can tell whether its key was one.
     pub(super) presses: u64,
     pub(super) clock: Clock,
+    /// Where `[ui] recent_agent_persist` keeps the times; `None` when off.
+    path: Option<PathBuf>,
+    /// Something changed since the last write.
+    dirty: bool,
+    /// Machines (`""` = local) with restored entries not yet checked
+    /// against that machine's live agents.
+    unverified: HashSet<String>,
+    /// Wall clock in ms since the epoch; tests inject their own.
+    pub(super) wall_ms: Arc<dyn Fn() -> u64 + Send + Sync>,
 }
 
 impl Default for RecentAgents {
@@ -50,8 +97,16 @@ impl Default for RecentAgents {
             step: None,
             presses: 0,
             clock: Arc::new(Instant::now),
+            path: None,
+            dirty: false,
+            unverified: HashSet::new(),
+            wall_ms: Arc::new(wall_now_ms),
         }
     }
+}
+
+fn machine(id: &str) -> &str {
+    crate::project::machine_of(id).unwrap_or("")
 }
 
 impl RecentAgents {
@@ -62,6 +117,7 @@ impl RecentAgents {
     }
 
     fn touch(&mut self, id: &str) {
+        self.dirty |= self.order.first().map(String::as_str) != Some(id);
         self.order.retain(|known| known != id);
         self.order.insert(0, id.to_owned());
         self.focused_at.insert(id.to_owned(), (self.clock)());
@@ -69,6 +125,7 @@ impl RecentAgents {
 
     /// The user sent Enter to agent `id`: it becomes the newest prompted one.
     pub(super) fn prompted(&mut self, id: &str) {
+        self.dirty = true;
         self.prompted.retain(|known| known != id);
         self.prompted.insert(0, id.to_owned());
         self.prompted_at.insert(id.to_owned(), (self.clock)());
@@ -104,6 +161,100 @@ impl RecentAgents {
             }
         }
         ranked
+    }
+
+    /// Reads the state file at `preferences_path`'s sibling and keeps
+    /// writing there. A missing or corrupt file starts empty.
+    pub(super) fn load(preferences_path: &Path) -> Self {
+        let path = state_path(preferences_path);
+        let mut recent = Self::default();
+        if let Some(file) = crate::preferences::load_json::<RecentFile>(&path) {
+            recent.restore(&file);
+        }
+        recent.path = Some(path);
+        recent
+    }
+
+    /// The age of a saved time, as an `Instant` on this clock.
+    fn instant_of(&self, ms: u64, now_ms: u64) -> Option<Instant> {
+        (self.clock)().checked_sub(Duration::from_millis(now_ms.saturating_sub(ms)))
+    }
+
+    fn restore(&mut self, file: &RecentFile) {
+        let now_ms = (self.wall_ms)();
+        let mut seen = HashSet::new();
+        let mut focused = Vec::new();
+        let mut prompted = Vec::new();
+        for entry in file.entries.iter().take(MAX_SAVED) {
+            if entry.id.is_empty() || !seen.insert(entry.id.as_str()) {
+                continue;
+            }
+            if let Some(at) = entry.focused_ms.and_then(|ms| self.instant_of(ms, now_ms)) {
+                focused.push((entry.id.clone(), entry.focused_ms.unwrap_or(0), at));
+            }
+            if let Some(at) = entry.prompted_ms.and_then(|ms| self.instant_of(ms, now_ms)) {
+                prompted.push((entry.id.clone(), entry.prompted_ms.unwrap_or(0), at));
+            }
+        }
+        focused.sort_by_key(|e| std::cmp::Reverse(e.1));
+        prompted.sort_by_key(|e| std::cmp::Reverse(e.1));
+        for (id, _, at) in focused {
+            self.unverified.insert(machine(&id).to_owned());
+            self.order.push(id.clone());
+            self.focused_at.insert(id, at);
+        }
+        for (id, _, at) in prompted {
+            self.unverified.insert(machine(&id).to_owned());
+            self.prompted.push(id.clone());
+            self.prompted_at.insert(id, at);
+        }
+    }
+
+    /// The state file's contents: the newest `MAX_SAVED` agents.
+    pub(super) fn to_file(&self) -> RecentFile {
+        let now_ms = (self.wall_ms)();
+        let now = (self.clock)();
+        let ms = |at: Option<&Instant>| {
+            at.map(|at| {
+                now_ms.saturating_sub(now.saturating_duration_since(*at).as_millis() as u64)
+            })
+        };
+        let mut ids: Vec<&String> = self.order.iter().collect();
+        ids.extend(self.prompted.iter().filter(|id| !self.order.contains(id)));
+        let mut entries: Vec<RecentEntry> = ids
+            .into_iter()
+            .map(|id| RecentEntry {
+                id: id.clone(),
+                focused_ms: ms(self.focused_at.get(id)),
+                prompted_ms: ms(self.prompted_at.get(id)),
+            })
+            .collect();
+        let newest = |e: &RecentEntry| e.focused_ms.max(e.prompted_ms);
+        entries.sort_by_key(|e| std::cmp::Reverse(newest(e)));
+        entries.truncate(MAX_SAVED);
+        RecentFile { entries }
+    }
+
+    /// Forget the agents of `machine` that are not in `live`.
+    pub(super) fn retain_live(&mut self, machine_name: &str, live: &[&str]) {
+        let keep = |id: &String| machine(id) != machine_name || live.contains(&id.as_str());
+        let before = self.order.len() + self.prompted.len();
+        self.order.retain(keep);
+        self.prompted.retain(keep);
+        self.focused_at.retain(|id, _| keep(id));
+        self.prompted_at.retain(|id, _| keep(id));
+        self.dirty |= self.order.len() + self.prompted.len() != before;
+    }
+
+    /// Writes the file when something changed. `Err` is the write failure.
+    pub(super) fn flush(&mut self) -> Result<(), String> {
+        let Some(path) = self.path.clone() else {
+            return Ok(());
+        };
+        if !std::mem::take(&mut self.dirty) {
+            return Ok(());
+        }
+        crate::preferences::store_json(&path, &self.to_file())
     }
 
     fn landed(&self) -> Option<&str> {
@@ -183,5 +334,39 @@ impl RecentAgents {
         }
         step.pos = next;
         Some(step.ring[next].clone())
+    }
+}
+
+impl super::App {
+    /// Writes the recent-agent times when `[ui] recent_agent_persist` is on
+    /// and they changed. A failed write is a notice, once per change.
+    pub(super) fn persist_recent_agents(&mut self) {
+        if !self.shell.recent_agent_persist {
+            return;
+        }
+        if let Err(error) = self.recent_agents.flush() {
+            self.show_notice("Recent agents", &error);
+        }
+    }
+
+    /// Drops restored entries for agents that no longer exist, once each
+    /// machine's agent list is known.
+    pub(super) fn verify_restored_recent_agents(&mut self) {
+        if self.recent_agents.unverified.is_empty() {
+            return;
+        }
+        for endpoint in &self.projection.endpoints {
+            let Some(snapshot) = endpoint.snapshot.as_deref() else {
+                continue;
+            };
+            let name = match &endpoint.endpoint_id {
+                crate::chrome::snapshot::ClientEndpointId::Local => "",
+                crate::chrome::snapshot::ClientEndpointId::Remote(name) => name.as_str(),
+            };
+            if self.recent_agents.unverified.remove(name) {
+                let live: Vec<&str> = snapshot.agents.iter().map(|a| a.pane_id.as_str()).collect();
+                self.recent_agents.retain_live(name, &live);
+            }
+        }
     }
 }

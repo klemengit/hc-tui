@@ -78,6 +78,8 @@ All notable changes to hc-tui are documented here. The format follows
   agents at the top of the Go to list; keys `1`-`9` open them.
 - `[ui] recent_agent_order` (default `"focus"`): `"prompt"` orders the
   `recent_agent` list by the last Enter sent to each agent, not by focus.
+- `[ui] recent_agent_persist` (default `false`): `true` keeps the recent-agent
+  focus and prompt times across a restart of hc-tui.
 - `[ui] agent_cycle` (default `"all"`): `"active"` makes previous/next agent
   skip idle and unknown agents.
 - `[keys] navigate_tree` (default `false`), `navigate_enter` (`"l"`) and

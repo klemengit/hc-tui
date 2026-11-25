@@ -123,7 +123,10 @@ impl App {
             popup_pending: None,
             command_overlay: None,
             last_agents: Default::default(),
-            recent_agents: Default::default(),
+            recent_agents: match &shell.preferences_path {
+                Some(path) if shell.recent_agent_persist => recent_agents::RecentAgents::load(path),
+                _ => Default::default(),
+            },
             popup_screen: None,
             pane_screen: None,
             peek: None,

@@ -97,6 +97,7 @@ impl App {
                     && let Some(focused) = self.focused.clone()
                 {
                     self.recent_agents.prompted(&focused);
+                    self.persist_recent_agents();
                 }
                 let resulting = self.key_context();
                 let plan = self.pane_leases.complete_press(

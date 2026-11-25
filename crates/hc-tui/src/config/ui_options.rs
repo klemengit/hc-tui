@@ -102,6 +102,10 @@ pub struct UiConfig {
     /// hc-tui's own key: what orders the `recent_agent` list, "focus" (last
     /// focused first) or "prompt" (last sent an Enter first). Default: "focus".
     pub recent_agent_order: RecentAgentOrderConfig,
+    /// hc-tui's own key: remember when each agent was last focused and
+    /// prompted across a restart of hc-tui (a small state file; entries for
+    /// closed agents are dropped). Default: false.
+    pub recent_agent_persist: bool,
     /// Agent status indicator style. Saved values are "dots" or "symbols". Default: "dots".
     pub status_indicators: StatusIndicatorStyle,
     /// Expanded sidebar row composition.
@@ -149,6 +153,7 @@ impl Default for UiConfig {
             seen_after_ms: 0,
             recent_agent_window_ms: 1000,
             recent_agent_order: RecentAgentOrderConfig::Focus,
+            recent_agent_persist: false,
             status_indicators: StatusIndicatorStyle::Dots,
             sidebar: SidebarConfig::default(),
             accent: "cyan".into(),

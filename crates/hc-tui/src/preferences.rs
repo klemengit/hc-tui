@@ -110,12 +110,23 @@ pub fn load(path: &Path) -> Option<ClientChromePreferences> {
 /// Rewrites the file atomically (temp file + rename). An error leaves
 /// any partial temp file removed and is reported to the caller.
 pub fn store(path: &Path, preferences: &ClientChromePreferences) -> Result<(), String> {
+    store_json(path, preferences)
+}
+
+/// The JSON file's contents; `None` when missing, unreadable or malformed.
+pub fn load_json<T: serde::de::DeserializeOwned>(path: &Path) -> Option<T> {
+    let content = std::fs::read_to_string(path).ok()?;
+    serde_json::from_str(&content).ok()
+}
+
+/// Atomic JSON write (temp file + rename) for any small state file.
+pub fn store_json<T: Serialize>(path: &Path, value: &T) -> Result<(), String> {
     let parent = path
         .parent()
         .ok_or_else(|| format!("invalid client shell state path: {}", path.display()))?;
     std::fs::create_dir_all(parent)
         .map_err(|error| format!("failed to create client shell state directory: {error}"))?;
-    let content = serde_json::to_vec_pretty(preferences)
+    let content = serde_json::to_vec_pretty(value)
         .map_err(|error| format!("failed to encode client shell state: {error}"))?;
     let sequence = NEXT_TEMP_FILE.fetch_add(1, Ordering::Relaxed);
     let mut temp_name = path

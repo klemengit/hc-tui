@@ -28,6 +28,7 @@ impl App {
     /// Remember the focused agent as its space's last-focused one, and as
     /// the newest entry of the `recent_agent` list.
     fn track_last_agent(&mut self) {
+        self.verify_restored_recent_agents();
         let Some(focused) = self.focused.as_deref() else {
             return;
         };
@@ -46,6 +47,7 @@ impl App {
                 self.last_agents.insert(key, focused.to_owned());
             }
         }
+        self.persist_recent_agents();
     }
 
     pub(super) fn refresh_projection(&mut self) {

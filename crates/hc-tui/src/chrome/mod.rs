@@ -93,6 +93,8 @@ pub struct ClientShellConfig {
     pub recent_agent_window_ms: u64,
     /// `[ui] recent_agent_order` — what orders the `recent_agent` list.
     pub recent_agent_order: crate::config::RecentAgentOrderConfig,
+    /// `[ui] recent_agent_persist` — keep the recent-agent times across restarts.
+    pub recent_agent_persist: bool,
     pub status_indicators: StatusIndicatorStyle,
     pub theme_name: String,
     pub theme_runtime: ThemeRuntimeConfig,
@@ -200,6 +202,7 @@ impl ClientShellConfig {
             seen_after_ms: ui.seen_after_ms,
             recent_agent_window_ms: ui.recent_agent_window_ms,
             recent_agent_order: ui.recent_agent_order,
+            recent_agent_persist: ui.recent_agent_persist,
             status_indicators: ui.status_indicators,
             theme_name,
             theme_runtime,
