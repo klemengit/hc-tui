@@ -41,9 +41,10 @@ impl App {
     pub(super) fn open_navigator_overlay(&mut self) {
         let mut navigator = NavigatorState::default();
         if self.shell.goto_recent > 0 {
+            let spaces = self.recent_spaces();
             navigator.recent = self
                 .recent_agents
-                .recent(self.shell.recent_agent_order)
+                .recent(self.shell.recent_agent_order, &spaces)
                 .into_iter()
                 .filter(|(id, _)| Some(id.as_str()) != self.focused.as_deref())
                 .map(|(pane_id, age)| RecentEntry { pane_id, age })

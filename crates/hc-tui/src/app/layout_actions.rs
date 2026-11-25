@@ -137,6 +137,7 @@ impl App {
                 let index = match action {
                     A::FocusAgent(i) => i,
                     A::RecentAgent => {
+                        let spaces = self.recent_spaces();
                         let now = (self.recent_agents.clock)();
                         let window =
                             std::time::Duration::from_millis(self.shell.recent_agent_window_ms);
@@ -146,6 +147,7 @@ impl App {
                             now,
                             window,
                             self.shell.recent_agent_order,
+                            &spaces,
                         ) else {
                             return;
                         };

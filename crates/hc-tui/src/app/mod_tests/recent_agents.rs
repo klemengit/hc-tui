@@ -399,18 +399,20 @@ fn persist_round_trips_order_and_times() {
 
     let second = persisted(&prefs);
     let by = crate::config::RecentAgentOrderConfig::Prompt;
+    let spaces: Vec<String> = ["t1", "t2", "t3"].map(String::from).into();
     let ids = |r: &RecentAgents, by| {
-        r.recent(by)
+        r.recent(by, &spaces)
             .into_iter()
             .map(|(id, _)| id)
             .collect::<Vec<_>>()
     };
-    assert_eq!(ids(&second, by), ["t1", "t2"]);
+    // t1 was prompted; t2 and the never-prompted t3 follow in space order.
+    assert_eq!(ids(&second, by), ["t1", "t2", "t3"]);
     assert_eq!(
         ids(&second, crate::config::RecentAgentOrderConfig::Focus),
         ["t2", "t1"]
     );
-    assert!(second.recent(by).iter().all(|(_, age)| age.is_some()));
+    assert!(second.recent(by, &[]).iter().all(|(_, age)| age.is_some()));
 }
 
 #[test]
@@ -418,10 +420,10 @@ fn persist_ignores_missing_and_corrupt_files() {
     let dir = TestDir::new("recent-corrupt");
     let prefs = dir.path().join("local-1.json");
     let by = crate::config::RecentAgentOrderConfig::Focus;
-    assert!(persisted(&prefs).recent(by).is_empty());
+    assert!(persisted(&prefs).recent(by, &[]).is_empty());
     for bad in ["", "not json", "{\"entries\": 3}", "[1,2]"] {
         std::fs::write(state_path(&prefs), bad).unwrap();
-        assert!(persisted(&prefs).recent(by).is_empty(), "{bad}");
+        assert!(persisted(&prefs).recent(by, &[]).is_empty(), "{bad}");
     }
 }
 
@@ -436,9 +438,14 @@ fn persist_drops_agents_that_no_longer_exist() {
     recent.prompted("t2");
     recent.retain_live("", &["t1"]);
     let by = crate::config::RecentAgentOrderConfig::Prompt;
-    let ids: Vec<_> = recent.recent(by).into_iter().map(|(id, _)| id).collect();
+    let spaces = ["t1".to_owned(), "host-b/t9".to_owned()];
+    let ids: Vec<_> = recent
+        .recent(by, &spaces)
+        .into_iter()
+        .map(|(id, _)| id)
+        .collect();
     // t2 is gone; the other machine's agent is untouched.
-    assert_eq!(ids, ["host-b/t9", "t1"]);
+    assert_eq!(ids, ["t1", "host-b/t9"]);
 }
 
 #[tokio::test]
@@ -684,4 +691,43 @@ async fn next_done_agent_with_none_done_only_shows_a_notice() {
         app.notice.as_ref().map(|n| n.body.as_str()),
         Some("No finished agents")
     );
+}
+
+#[tokio::test]
+async fn prompt_order_puts_unprompted_agents_in_space_order_whatever_is_focused() {
+    let (mut app, now) = app_three();
+    app.shell.recent_agent_order = crate::config::RecentAgentOrderConfig::Prompt;
+    // Space order: t1, t2 (space one), t3 (space two).
+    app.recent_agents.prompted("t3");
+    let ranking = |app: &App| {
+        app.recent_agents
+            .recent(app.shell.recent_agent_order, &app.recent_spaces())
+            .into_iter()
+            .map(|(id, _)| id)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(ranking(&app), ["t3", "t1", "t2"]);
+    for id in ["t2", "t1", "t2"] {
+        visit(&mut app, id);
+        assert_eq!(ranking(&app), ["t3", "t1", "t2"], "after focusing {id}");
+    }
+    // The first press goes to the top-ranked other agent; from there the
+    // next press (after a pause) goes to the top again, not to the agent
+    // visited last.
+    assert_eq!(press(&mut app).as_deref(), Some("t3"));
+    later(&now, 1500);
+    assert_eq!(press(&mut app).as_deref(), Some("t1"));
+}
+
+#[tokio::test]
+async fn prompt_order_panel_does_not_move_when_focus_changes() {
+    let (mut app, _now) = app_three();
+    app.shell.recent_agent_order = crate::config::RecentAgentOrderConfig::Prompt;
+    sorted_by_recent(&mut app);
+    visit(&mut app, "t2");
+    let before = panel(&app);
+    visit(&mut app, "t3");
+    visit(&mut app, "t1");
+    assert_eq!(panel(&app), before);
+    assert_eq!(before, ["t1", "t2", "t3"]);
 }

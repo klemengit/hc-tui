@@ -130,7 +130,8 @@ space order); an explicit `agent_panel_sort = "spaces"` keeps space order.
 hc-tui's own `agent_panel_sort = "recent"` lists every agent in the order of
 `[keys] recent_agent` (see `[ui] recent_agent_order`): the focused agent stays
 at its place in that list, and agents never focused come last, in priority
-order. While you step with `recent_agent` presses less than
+order (with `recent_agent_order = "prompt"`, agents never prompted come last,
+in space order). While you step with `recent_agent` presses less than
 `recent_agent_window_ms` apart the rows do not move and the focused-row
 highlight steps down the list; the list re-sorts when the run ends. The
 sort toggle in the panel header cycles priority, spaces and recent when the
@@ -216,7 +217,7 @@ the same `config.toml` reports them as unknown keys.
 | `[ui.sidebar] agent_panel_padding` | `1` | Blank columns before each row of the agents panel, before its "agents" title and its space headers. Capped at 8. Click areas are full width, so they do not change. |
 | `[ui] goto_footer_rule` | `false` | `true` draws a horizontal rule, like the one under the search line, between the Go to list (`prefix+g`) and its three footer lines (selected row, path, key help). The list loses one row. |
 | `[ui] goto_recent` | `0` | A number above `0` shows a Recent block at the top of the Go to list: that many agents (at most 9) from the `[keys] recent_agent` list, newest first, without the focused agent. Each row shows the agent, its space, machine (with several machines) and the time since it was last prompted or focused. A rule separates the block from the list. The cursor starts on the first Recent row, so `Enter` goes where one `recent_agent` press would; keys `1` to `9` open the matching row. The block is hidden while you search or filter. |
-| `[ui] recent_agent_order` | `"focus"` | `"prompt"` orders the `[keys] recent_agent` list by the last Enter sent to each agent instead of by focus, so visiting an agent does not reorder it. See [keys](keys.md#alt-shortcuts). |
+| `[ui] recent_agent_order` | `"focus"` | `"prompt"` orders the `[keys] recent_agent` list by the last Enter sent to each agent instead of by focus, so visiting an agent does not reorder it; agents never prompted follow in space order. See [keys](keys.md#alt-shortcuts). |
 | `[ui] recent_agent_persist` | `false` | `true` keeps when each agent was last focused and prompted across a restart of hc-tui, so `[keys] recent_agent`, the Go to Recent block and `recent_agent_order = "prompt"` start from the old order. The times go to `$XDG_STATE_HOME/hc-tui/client-shell/<endpoint>.recent-agents.json` (default `~/.local/state/...`), written when they change, at most the newest 100 agents. Agents that no longer exist are dropped, and a missing or damaged file is ignored. See [keys](keys.md#alt-shortcuts). |
 | `[ui] agent_cycle` | `"all"` | `"active"` makes previous/next agent (`Alt+Up` / `Alt+Down`) step only through agents that are not idle or unknown, the same set as `agents = "active"`. List order is unchanged; see [keys](keys.md#alt-shortcuts). |
 | `[ui] recent_agent_window_ms` | `1000` | Milliseconds within which a further `[keys] recent_agent` press steps one more agent back instead of toggling; `0` makes every press a toggle. See [keys](keys.md#alt-shortcuts). |

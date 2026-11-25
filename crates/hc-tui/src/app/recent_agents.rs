@@ -138,9 +138,13 @@ impl RecentAgents {
 
     /// The remembered agents under `by`, most recent first, each with the
     /// time since it was last prompted (`prompt`, when it was) or focused.
-    pub(super) fn recent(&self, by: RecentAgentOrderConfig) -> Vec<(String, Option<Duration>)> {
+    pub(super) fn recent(
+        &self,
+        by: RecentAgentOrderConfig,
+        spaces: &[String],
+    ) -> Vec<(String, Option<Duration>)> {
         let now = (self.clock)();
-        self.ranked(by)
+        self.ranked(by, spaces)
             .into_iter()
             .map(|id| {
                 let at = (by == RecentAgentOrderConfig::Prompt)
@@ -153,12 +157,19 @@ impl RecentAgents {
             .collect()
     }
 
-    /// Known agents, most recent first, under `by`: prompted ones first
-    /// when ordering by prompt, then the focus order.
-    fn ranked(&self, by: RecentAgentOrderConfig) -> Vec<String> {
+    /// Known agents, most recent first, under `by`. By focus: the focus
+    /// order. By prompt: the prompted agents, then the rest of `spaces` (the
+    /// agents in the sidebar's space order), so focusing never changes it.
+    fn ranked(&self, by: RecentAgentOrderConfig, spaces: &[String]) -> Vec<String> {
         let mut ranked = Vec::new();
         if by == RecentAgentOrderConfig::Prompt {
             ranked.extend(self.prompted.iter().cloned());
+            for id in spaces {
+                if !ranked.contains(id) {
+                    ranked.push(id.clone());
+                }
+            }
+            return ranked;
         }
         for id in &self.order {
             if !ranked.contains(id) {
@@ -177,6 +188,7 @@ impl RecentAgents {
         agents: &[String],
         focused: Option<&str>,
         by: RecentAgentOrderConfig,
+        spaces: &[String],
         is_done: impl Fn(&str) -> bool,
     ) -> Option<String> {
         let kept = self
@@ -185,7 +197,7 @@ impl RecentAgents {
             .filter(|(target, _)| Some(target.as_str()) == focused)
             .map(|(_, ring)| ring);
         let mut ring = kept.unwrap_or_else(|| {
-            let ranked = self.ranked(by);
+            let ranked = self.ranked(by, spaces);
             let mut ring: Vec<String> = ranked
                 .iter()
                 .filter(|id| agents.contains(id))
@@ -309,6 +321,7 @@ impl RecentAgents {
         &mut self,
         by: RecentAgentOrderConfig,
         window: Duration,
+        spaces: &[String],
     ) -> Vec<String> {
         let now = (self.clock)();
         if self
@@ -318,7 +331,7 @@ impl RecentAgents {
         {
             self.end_step();
         }
-        self.ranked(by)
+        self.ranked(by, spaces)
     }
 
     fn landed(&self) -> Option<&str> {
@@ -353,6 +366,7 @@ impl RecentAgents {
         now: Instant,
         window: Duration,
         by: RecentAgentOrderConfig,
+        spaces: &[String],
     ) -> Option<String> {
         self.presses += 1;
         let chained = self.step.as_ref().is_some_and(|step| {
@@ -364,7 +378,7 @@ impl RecentAgents {
             self.order.retain(|id| agents.contains(id));
             self.prompted.retain(|id| agents.contains(id));
             let others = |id: &&String| Some(id.as_str()) != focused;
-            let ranked = self.ranked(by);
+            let ranked = self.ranked(by, spaces);
             let mut ring: Vec<String> = ranked.iter().filter(others).cloned().collect();
             // Agents never focused follow, in list order.
             ring.extend(
@@ -409,9 +423,10 @@ impl super::App {
             return;
         }
         let window = Duration::from_millis(self.shell.recent_agent_window_ms);
+        let spaces = self.recent_spaces();
         let order = self
             .recent_agents
-            .display_order(self.shell.recent_agent_order, window);
+            .display_order(self.shell.recent_agent_order, window, &spaces);
         let rank: HashMap<&str, usize> = order
             .iter()
             .enumerate()
@@ -427,6 +442,28 @@ impl super::App {
             for agent in &mut snapshot.agents {
                 agent.recent_rank = rank.get(agent.pane_id.as_str()).copied();
             }
+        }
+    }
+
+    /// The agents in the sidebar's space order, for the agents `[ui]
+    /// recent_agent_order = "prompt"` has no prompt time for; empty under
+    /// "focus", which does not use it.
+    pub(super) fn recent_spaces(&self) -> Vec<String> {
+        use crate::config::AgentPanelSortConfig::Spaces;
+        if self.shell.recent_agent_order != RecentAgentOrderConfig::Prompt {
+            return Vec::new();
+        }
+        if self.projection.endpoints.len() > 1 {
+            crate::chrome::endpoints::online_agent_targets(
+                &self.projection.endpoints,
+                &self.projection.active_endpoint_id,
+                Spaces,
+            )
+            .into_iter()
+            .map(|t| t.pane_id)
+            .collect()
+        } else {
+            crate::chrome::agents::ordered_agent_pane_ids(&self.projection.snapshot, Spaces)
         }
     }
 
@@ -475,10 +512,12 @@ impl super::App {
             };
         let ids: Vec<String> = priority.iter().map(|(id, _)| id.clone()).collect();
         let focused = self.focused.clone();
+        let spaces = self.recent_spaces();
         let target = self.recent_agents.next_done(
             &ids,
             focused.as_deref(),
             self.shell.recent_agent_order,
+            &spaces,
             |id| priority.iter().any(|(p, done)| p == id && *done),
         )?;
         listed.iter().position(|id| id == &target)

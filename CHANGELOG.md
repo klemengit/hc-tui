@@ -16,6 +16,9 @@ All notable changes to hc-tui are documented here. The format follows
 
 ### Fixed
 
+- `[ui] recent_agent_order = "prompt"`: agents never prompted now follow the
+  prompted ones in space order; before, they were ordered by focus, so visiting
+  them reordered the list and the agents panel.
 - `PageUp` and `PageDown` inside a float page the float's own scrollback, under
   the same rule as a pane (normal screen, no mouse reporting); before, they
   reached the program, which usually ignored them.
