@@ -78,6 +78,8 @@ pub struct ClientShellConfig {
     pub compact: bool,
     /// `[ui.sidebar] space_gap`.
     pub space_gap: u16,
+    /// `[ui.sidebar] machine_gap`.
+    pub machine_gap: u16,
     /// `spaces` with the `[ui.sidebar.compact.spaces]` rows; `None` when
     /// the config sets none.
     pub compact_spaces: Option<SpacesSidebarConfig>,
@@ -190,6 +192,12 @@ impl ClientShellConfig {
         if self.compact { 0 } else { self.space_gap }
     }
 
+    /// Blank lines before a machine header (not the first): `machine_gap`
+    /// when set, else `space_gap`. Applies in compact mode too.
+    pub(crate) fn machine_gap(&self) -> u16 {
+        if self.machine_gap > 0 { self.machine_gap } else { self.space_gap() }
+    }
+
     /// The configured sidebar row looks under the active palette.
     pub(crate) fn row_looks(&self) -> row_look::SidebarLooks {
         row_look::SidebarLooks::new(&self.row_styles, &self.palette)
@@ -231,6 +239,7 @@ impl ClientShellConfig {
             agents: ui.sidebar.agents.clone(),
             compact: ui.sidebar.start_compact,
             space_gap: ui.sidebar.space_gap,
+            machine_gap: ui.sidebar.machine_gap,
             compact_spaces: ui
                 .sidebar
                 .compact

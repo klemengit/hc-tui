@@ -564,6 +564,10 @@ pub struct SidebarConfig {
     /// machines), on top of `spaces.row_gap`. Not used in compact mode.
     /// Default: 0.
     pub space_gap: u16,
+    /// hc-tui's own key: blank lines before each machine header except the
+    /// first (multi-machine sidebar); when above 0 it replaces `space_gap`
+    /// there. Used in compact mode too. Default: 0.
+    pub machine_gap: u16,
     /// hc-tui's own table: the rows of compact mode.
     pub compact: CompactSidebarConfig,
     /// hc-tui's own key: start in compact mode (`toggle_compact` and a
@@ -599,6 +603,7 @@ impl Default for SidebarConfig {
             agents: AgentsSidebarConfig::default(),
             spaces: SpacesSidebarConfig::default(),
             space_gap: 0,
+            machine_gap: 0,
             compact: CompactSidebarConfig::default(),
             start_compact: false,
             machine_padding: 1,

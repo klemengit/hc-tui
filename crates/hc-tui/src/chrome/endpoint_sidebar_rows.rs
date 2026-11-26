@@ -130,7 +130,7 @@ pub(super) fn row_heights(
 
 /// The blank rows after each row: `row_gap` and `space_gap` between a
 /// space (with its agents) and the next top-level space of the same
-/// machine, and `space_gap` before the next machine.
+/// machine, and `machine_gap` (else `space_gap`) before the next machine.
 pub(super) fn row_gaps(rows: &[Row], config: &super::ClientShellConfig) -> Vec<u16> {
     rows.iter()
         .enumerate()
@@ -147,7 +147,7 @@ pub(super) fn row_gaps(rows: &[Row], config: &super::ClientShellConfig) -> Vec<u
                 }) if endpoint == next_endpoint => {
                     u16::from(!entry.indented) * (config.spaces_cfg().row_gap + space_gap)
                 }
-                Some(Row::Endpoint(_)) => space_gap,
+                Some(Row::Endpoint(_)) => config.machine_gap(),
                 _ => 0,
             }
         })
