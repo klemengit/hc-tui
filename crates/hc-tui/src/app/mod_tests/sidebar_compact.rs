@@ -175,15 +175,28 @@ async fn machine_gap_zero_keeps_space_gap_before_a_machine() {
 }
 
 #[tokio::test]
-async fn machine_gap_still_applies_in_compact_mode() {
+async fn compact_mode_ignores_the_roomy_machine_gap() {
     let lines = sidebar(
         &mut multi("[ui.sidebar]\nspace_gap = 1\nmachine_gap = 1\nstart_compact = true\n"),
         30,
     );
     let at = |needle: &str| lines.iter().position(|l| l.contains(needle)).unwrap();
-    // Compact: no space gap, but the machine gap stays.
+    // Compact: no space gap and no machine gap when none is set for it.
     assert_eq!(at("● two"), at("one · tab") + 1, "{lines:#?}");
+    assert_eq!(at("▾ host-a"), at("two · tab") + 1, "{lines:#?}");
+}
+
+#[tokio::test]
+async fn compact_machine_gap_applies_in_compact_mode_only() {
+    let cfg = "[ui.sidebar]\nmachine_gap = 3\nstart_compact = true\n\
+               [ui.sidebar.compact]\nmachine_gap = 1\n\
+               [ui.sidebar.compact.spaces]\nrows = [[\"workspace\"]]\n";
+    let lines = sidebar(&mut multi(cfg), 30);
+    let at = |needle: &str| lines.iter().position(|l| l.contains(needle)).unwrap();
     assert_eq!(at("▾ host-a"), at("two · tab") + 2, "{lines:#?}");
+    let roomy = sidebar(&mut multi(&cfg.replace("start_compact = true", "")), 30);
+    let at = |needle: &str| roomy.iter().position(|l| l.contains(needle)).unwrap();
+    assert_eq!(at("▾ host-a"), at("two · tab") + 4, "{roomy:#?}");
 }
 
 #[tokio::test]

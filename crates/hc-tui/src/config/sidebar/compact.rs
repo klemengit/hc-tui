@@ -44,6 +44,9 @@ where
 pub struct CompactSidebarConfig {
     pub spaces: CompactSpacesConfig,
     pub agents: CompactAgentsConfig,
+    /// `[ui.sidebar.compact] machine_gap`: blank lines before each machine
+    /// header in compact mode. Absent: 0.
+    pub machine_gap: Option<u16>,
 }
 
 impl CompactSidebarConfig {
