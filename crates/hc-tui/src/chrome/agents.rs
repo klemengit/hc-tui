@@ -220,7 +220,7 @@ pub(crate) fn render_agent_list<T>(
         .enumerate()
         .map(|(index, _)| {
             if index + 1 < rows.len() {
-                config.agents.row_gap
+                config.agents_cfg().row_gap
             } else {
                 0
             }
@@ -255,7 +255,7 @@ pub(crate) fn render_agent_list<T>(
         y = y
             .saturating_add(height)
             .saturating_add(if index + 1 < rows.len() {
-                config.agents.row_gap
+                config.agents_cfg().row_gap
             } else {
                 0
             });

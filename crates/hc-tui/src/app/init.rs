@@ -64,6 +64,10 @@ impl App {
         let sidebar_width_manual = preferences.sidebar_width.is_some();
         let sidebar_section_split_manual = preferences.sidebar_section_split.is_some();
         let agent_panel_sort_manual = preferences.agent_panel_sort.is_some();
+        let sidebar_compact_manual = preferences.sidebar_compact.is_some();
+        if let Some(compact) = preferences.sidebar_compact {
+            shell.compact = compact;
+        }
         let mouse_capture = shell.mouse_capture;
         let mut pane = pane::Pane::new(pane_tx.clone(), open.clone());
         pane.set_scrollback_bytes(shell.scrollback_limit_bytes);
@@ -157,6 +161,7 @@ impl App {
             sidebar_collapsed_manual,
             sidebar_section_split_manual,
             agent_panel_sort_manual,
+            sidebar_compact_manual,
             agent_panel_sort_recent,
             chrome_drag: None,
             pane_mouse_gesture: None,

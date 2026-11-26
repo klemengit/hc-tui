@@ -130,7 +130,7 @@ pub(crate) fn list_rows(
             crate::chrome::space_agents::space_agent_rows(
                 snapshot,
                 &workspace.workspace_id,
-                crate::chrome::space_agents::effective_filter(config.spaces.agents, inside),
+                crate::chrome::space_agents::effective_filter(config.spaces_cfg().agents, inside),
                 state.navigate_agent,
                 config,
                 None,

@@ -72,6 +72,18 @@ pub struct ClientShellConfig {
     pub hide_tab_bar_when_single_tab: bool,
     pub spaces: SpacesSidebarConfig,
     pub agents: AgentsSidebarConfig,
+    /// The sidebar is in compact mode (`[ui.sidebar] start_compact`, the
+    /// saved choice, `toggle_compact`). Read it through `spaces_cfg`,
+    /// `agents_cfg` and `space_gap`.
+    pub compact: bool,
+    /// `[ui.sidebar] space_gap`.
+    pub space_gap: u16,
+    /// `spaces` with the `[ui.sidebar.compact.spaces]` rows; `None` when
+    /// the config sets none.
+    pub compact_spaces: Option<SpacesSidebarConfig>,
+    /// `agents` with the `[ui.sidebar.compact.agents]` rows; `None` when
+    /// the config sets none.
+    pub compact_agents: Option<AgentsSidebarConfig>,
     /// `[ui.sidebar]` left offsets (`machine_padding`, `machine_indent`,
     /// `space_padding`, `agent_indent`).
     pub indents: crate::config::SidebarIndents,
@@ -156,6 +168,28 @@ pub struct ClientShellConfig {
 }
 
 impl ClientShellConfig {
+    /// The space row settings in force: the compact rows in compact mode.
+    pub(crate) fn spaces_cfg(&self) -> &SpacesSidebarConfig {
+        match (&self.compact_spaces, self.compact) {
+            (Some(compact), true) => compact,
+            _ => &self.spaces,
+        }
+    }
+
+    /// The agent row settings in force: the compact rows in compact mode.
+    pub(crate) fn agents_cfg(&self) -> &AgentsSidebarConfig {
+        match (&self.compact_agents, self.compact) {
+            (Some(compact), true) => compact,
+            _ => &self.agents,
+        }
+    }
+
+    /// Blank lines between a space and the next one, or the next machine:
+    /// `space_gap` in roomy mode, none in compact mode.
+    pub(crate) fn space_gap(&self) -> u16 {
+        if self.compact { 0 } else { self.space_gap }
+    }
+
     /// The configured sidebar row looks under the active palette.
     pub(crate) fn row_looks(&self) -> row_look::SidebarLooks {
         row_look::SidebarLooks::new(&self.row_styles, &self.palette)
@@ -195,6 +229,22 @@ impl ClientShellConfig {
             hide_tab_bar_when_single_tab: ui.hide_tab_bar_when_single_tab,
             spaces: ui.sidebar.spaces.clone(),
             agents: ui.sidebar.agents.clone(),
+            compact: ui.sidebar.start_compact,
+            space_gap: ui.sidebar.space_gap,
+            compact_spaces: ui
+                .sidebar
+                .compact
+                .spaces
+                .rows
+                .is_some()
+                .then(|| ui.sidebar.compact.spaces_over(&ui.sidebar.spaces)),
+            compact_agents: ui
+                .sidebar
+                .compact
+                .agents
+                .rows
+                .is_some()
+                .then(|| ui.sidebar.compact.agents_over(&ui.sidebar.agents)),
             indents: ui.sidebar.indents(),
             row_styles: [
                 ui.sidebar.focused_style.clone(),

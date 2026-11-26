@@ -720,3 +720,22 @@ fn sidebar_drag_border_defaults_to_off_and_parses() {
     assert!(loaded.config.ui.sidebar_drag_border);
     assert!(loaded.diagnostics.is_empty(), "{:?}", loaded.diagnostics);
 }
+
+#[test]
+fn compact_sidebar_tables_parse_and_default_to_nothing() {
+    let loaded = load_text(
+        "[ui.sidebar]\nspace_gap = 2\nstart_compact = true\n\
+         [ui.sidebar.compact.spaces]\nrows = [['workspace']]\n\
+         [ui.sidebar.compact.agents]\nrows = [[{ token = 'agent', bold = true }]]\n",
+    );
+    assert!(loaded.diagnostics.is_empty(), "{:?}", loaded.diagnostics);
+    let sidebar = loaded.config.ui.sidebar;
+    assert_eq!(sidebar.space_gap, 2);
+    assert!(sidebar.start_compact);
+    assert_eq!(sidebar.compact.spaces.rows.as_ref().unwrap().len(), 1);
+    assert_eq!(sidebar.compact.agents.rows.as_ref().unwrap().len(), 1);
+    let defaults = crate::config::SidebarConfig::default();
+    assert!(defaults.compact.spaces.rows.is_none() && defaults.compact.agents.rows.is_none());
+    let loaded = load_text("[ui.sidebar.compact.spaces]\nrows = [['workspace', 'nope']]\n");
+    assert!(!loaded.diagnostics.is_empty());
+}

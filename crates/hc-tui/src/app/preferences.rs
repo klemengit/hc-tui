@@ -45,6 +45,7 @@ impl App {
             sidebar_collapsed: self
                 .sidebar_collapsed_manual
                 .then_some(self.shell_state.sidebar_collapsed),
+            sidebar_compact: self.sidebar_compact_manual.then_some(self.shell.compact),
             agent_panel_sort: self
                 .agent_panel_sort_manual
                 .then_some(self.shell.agent_panel_sort),
@@ -54,5 +55,23 @@ impl App {
         if let Err(error) = crate::preferences::store(&path, &preferences) {
             self.show_notice("Client shell state", &error);
         }
+    }
+}
+
+impl App {
+    /// `[keys] toggle_compact`: switch the sidebar between roomy and
+    /// compact rows and remember the choice for this endpoint.
+    pub(super) fn toggle_compact(&mut self) {
+        self.shell.compact = !self.shell.compact;
+        self.sidebar_compact_manual = true;
+        // Row heights change: keep the focused space in view.
+        self.shell_state.reveal_focused_workspace = true;
+        self.persist_chrome_preferences();
+        let message = if self.shell.compact {
+            "Compact sidebar"
+        } else {
+            "Roomy sidebar"
+        };
+        self.show_notice("Sidebar", message);
     }
 }

@@ -277,6 +277,8 @@ pub struct Keybinds {
     pub pin_agent: ActionKeybinds,
     /// hc-tui's `keys.next_pinned_agent`: the next pinned agent, in pin order.
     pub next_pinned_agent: ActionKeybinds,
+    /// hc-tui's `keys.toggle_compact`: roomy or compact sidebar rows.
+    pub toggle_compact: ActionKeybinds,
     pub focus_agent: Vec<IndexedKeybind>,
     pub new_tab: ActionKeybinds,
     pub rename_tab: ActionKeybinds,

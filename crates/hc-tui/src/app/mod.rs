@@ -264,6 +264,9 @@ pub struct App {
     /// `shell_state.sidebar_section_split` was dragged by hand —
     /// persisted as `preferences.sidebar_section_split`.
     sidebar_section_split_manual: bool,
+    /// `shell.compact` was toggled by hand — persisted as
+    /// `preferences.sidebar_compact`.
+    sidebar_compact_manual: bool,
     agent_panel_sort_manual: bool,
     /// The config or a saved choice sets `agent_panel_sort = "recent"`, so
     /// the sort toggle includes it.

@@ -1,8 +1,11 @@
 // Derived from herdr src/config/sidebar.rs (Apache-2.0). Deserialize-only:
 // hc-tui never writes the user config, so Serialize impls are dropped.
 
+mod compact;
 mod looks;
 mod rules;
+
+pub use compact::{CompactAgentsConfig, CompactSidebarConfig, CompactSpacesConfig};
 
 pub use looks::{SidebarColor, SidebarRowStyle};
 
@@ -557,6 +560,15 @@ impl Default for SpacesSidebarConfig {
 pub struct SidebarConfig {
     pub agents: AgentsSidebarConfig,
     pub spaces: SpacesSidebarConfig,
+    /// hc-tui's own key: blank lines between space rows (and between
+    /// machines), on top of `spaces.row_gap`. Not used in compact mode.
+    /// Default: 0.
+    pub space_gap: u16,
+    /// hc-tui's own table: the rows of compact mode.
+    pub compact: CompactSidebarConfig,
+    /// hc-tui's own key: start in compact mode (`toggle_compact` and a
+    /// saved choice override it). Default: false.
+    pub start_compact: bool,
     /// hc-tui's own key: blank columns before a machine header's marker.
     /// Default: 1.
     pub machine_padding: u16,
@@ -586,6 +598,9 @@ impl Default for SidebarConfig {
         Self {
             agents: AgentsSidebarConfig::default(),
             spaces: SpacesSidebarConfig::default(),
+            space_gap: 0,
+            compact: CompactSidebarConfig::default(),
+            start_compact: false,
             machine_padding: 1,
             machine_indent: 2,
             space_padding: 1,

@@ -78,6 +78,9 @@ impl App {
         if self.agent_panel_sort_manual {
             next.agent_panel_sort = previous.agent_panel_sort;
         }
+        if self.sidebar_compact_manual {
+            next.compact = previous.compact;
+        }
         self.shell = next;
         self.prefix.reset();
         self.release_pane_mouse();

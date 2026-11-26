@@ -8,6 +8,13 @@ All notable changes to hc-tui are documented here. The format follows
 
 ### Added
 
+- Compact sidebar mode. `[keys] toggle_compact` (unbound by default) switches
+  the sidebar between roomy and compact rows, with a short notice; the choice
+  is saved per endpoint like the sidebar width. `[ui.sidebar] start_compact`
+  sets the starting mode, `[ui.sidebar.compact.spaces] rows` and
+  `[ui.sidebar.compact.agents] rows` the compact row layouts, and
+  `[ui.sidebar] space_gap` (default `0`) the blank lines between spaces and
+  machines in roomy mode.
 - `[ui] help_mode_keys = true` shows the key that enters navigate mode in
   its group header of the keybinds help (`navigation · alt+e`, or
   `· unbound`). Default `false`.

@@ -93,7 +93,7 @@ pub(crate) fn render_sidebar(
                         workspace,
                         displayed_workspace_status(snapshot, workspace, state.collapsed_groups),
                         entry.indented,
-                        &config.spaces,
+                        config.spaces_cfg(),
                     )
                     .len()
                     .max(1)
@@ -107,7 +107,9 @@ pub(crate) fn render_sidebar(
         .iter()
         .enumerate()
         .map(|(index, _)| match rows.get(index + 1) {
-            Some(ListRow::Workspace(next)) => u16::from(!next.indented) * config.spaces.row_gap,
+            Some(ListRow::Workspace(next)) => {
+                u16::from(!next.indented) * (config.spaces_cfg().row_gap + config.space_gap())
+            }
             _ => 0,
         })
         .collect::<Vec<_>>();
@@ -189,7 +191,13 @@ pub(crate) fn render_sidebar(
             continue;
         };
         let status = displayed_workspace_status(snapshot, workspace, state.collapsed_groups);
-        let tokens = workspace_rows(snapshot, workspace, status, entry.indented, &config.spaces);
+        let tokens = workspace_rows(
+            snapshot,
+            workspace,
+            status,
+            entry.indented,
+            config.spaces_cfg(),
+        );
         let row_height = (tokens.len().max(1).min(u16::MAX as usize) as u16).min(body.height);
         if y.saturating_add(row_height) > body.bottom() {
             break;

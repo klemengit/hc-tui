@@ -161,6 +161,7 @@ pub(crate) fn keybind_help_groups(
                 entry(binding_label(&keybinds.next_done_agent), "next done agent"),
                 entry(binding_label(&keybinds.pin_agent), "pin agent"),
                 entry(binding_label(&keybinds.next_pinned_agent), "next pinned agent"),
+                entry(binding_label(&keybinds.toggle_compact), "compact sidebar"),
                 entry(indexed_label(&keybinds.focus_agent), "focus agent 1-9"),
                 entry(binding_label(&keybinds.new_tab), "new tab"),
                 entry(binding_label(&keybinds.rename_tab), "rename tab"),

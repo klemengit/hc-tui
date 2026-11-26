@@ -51,6 +51,8 @@ pub enum KeybindAction {
     PinAgent,
     /// hc-tui's own: the next pinned agent, in pin order.
     NextPinnedAgent,
+    /// hc-tui's own: switch the sidebar between roomy and compact rows.
+    ToggleCompact,
     NewTab,
     RenameTab,
     PreviousTab,
@@ -130,6 +132,7 @@ pub fn resolve_non_indexed_action(
         (&keybinds.next_done_agent, KeybindAction::NextDoneAgent),
         (&keybinds.pin_agent, KeybindAction::PinAgent),
         (&keybinds.next_pinned_agent, KeybindAction::NextPinnedAgent),
+        (&keybinds.toggle_compact, KeybindAction::ToggleCompact),
         (&keybinds.new_tab, KeybindAction::NewTab),
         (&keybinds.rename_tab, KeybindAction::RenameTab),
         (&keybinds.previous_tab, KeybindAction::PreviousTab),

@@ -41,6 +41,7 @@ mod review_regressions;
 mod seen_dwell;
 mod shared_rpc;
 mod sidebar_border_drag;
+mod sidebar_compact;
 mod sidebar_indent;
 mod space_agents;
 mod sync_output;

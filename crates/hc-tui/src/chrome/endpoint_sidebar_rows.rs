@@ -59,7 +59,7 @@ pub(super) fn build_rows(
                 space_agent_rows(
                     snapshot,
                     &workspace.workspace_id,
-                    effective_filter(config.spaces.agents, inside),
+                    effective_filter(config.spaces_cfg().agents, inside),
                     state.navigate_agent,
                     config,
                     Some(&endpoint.label),
@@ -115,7 +115,7 @@ pub(super) fn row_heights(
                                 workspace,
                                 displayed_workspace_status(snapshot, workspace, collapsed_groups),
                                 entry.indented,
-                                &config.spaces,
+                                config.spaces_cfg(),
                             )
                             .len()
                             .max(1)
@@ -128,8 +128,9 @@ pub(super) fn row_heights(
         .collect()
 }
 
-/// The blank rows after each row: `row_gap` between a space (with its
-/// agents) and the next top-level space of the same machine.
+/// The blank rows after each row: `row_gap` and `space_gap` between a
+/// space (with its agents) and the next top-level space of the same
+/// machine, and `space_gap` before the next machine.
 pub(super) fn row_gaps(rows: &[Row], config: &super::ClientShellConfig) -> Vec<u16> {
     rows.iter()
         .enumerate()
@@ -138,13 +139,15 @@ pub(super) fn row_gaps(rows: &[Row], config: &super::ClientShellConfig) -> Vec<u
                 Row::Workspace { endpoint, .. } | Row::Agent { endpoint, .. } => endpoint,
                 Row::Endpoint(_) => return 0,
             };
+            let space_gap = config.space_gap();
             match rows.get(index + 1) {
                 Some(Row::Workspace {
                     endpoint: next_endpoint,
                     entry,
                 }) if endpoint == next_endpoint => {
-                    u16::from(!entry.indented) * config.spaces.row_gap
+                    u16::from(!entry.indented) * (config.spaces_cfg().row_gap + space_gap)
                 }
+                Some(Row::Endpoint(_)) => space_gap,
                 _ => 0,
             }
         })

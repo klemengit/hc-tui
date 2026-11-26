@@ -144,7 +144,7 @@ several machines, each machine's spaces are headed separately and the header
 does not name the machine.
 The priority sort uses the activity chronology and deterministic receipt
 rule below. Chrome choices the user makes by hand — the sort toggle,
-sidebar width, section split, collapse state and workspace group
+sidebar width, section split, collapse state, compact mode and workspace group
 collapses — persist per endpoint under
 `$XDG_STATE_HOME/hc-tui/client-shell/` and win over config at the next
 start, as herdr does.
@@ -213,6 +213,9 @@ the same `config.toml` reports them as unknown keys.
 | `[ui.sidebar] machine_padding` | `1` | Blank columns before a machine header's `▾` marker (multi-machine sidebar). The marker's click target moves with it. |
 | `[ui.sidebar] machine_indent` | `2` | Columns the spaces and agent rows under a machine header are shifted right. |
 | `[ui.sidebar] space_padding` | `1` | Blank columns before a space row's first line; its further lines sit two columns deeper. Applies with one machine too. |
+| `[ui.sidebar] space_gap` | `0` | Blank lines between a space (with its agent rows) and the next one, and before the next machine header; none before the first. Adds to `[ui.sidebar.spaces] row_gap`. The blank lines are not clickable and the list scrolls over them. Not used in compact mode. |
+| `[ui.sidebar] start_compact` | `false` | Starts the sidebar in compact mode. `[keys] toggle_compact` switches at run time; that choice is saved per endpoint and wins over this key at the next start. |
+| `[ui.sidebar.compact.spaces] rows` and `[ui.sidebar.compact.agents] rows` | not set | Row layouts used in compact mode, same form as `[ui.sidebar.spaces] rows` and `[ui.sidebar.agents] rows` (styled tokens too). They replace the normal rows (the spaces list, the rows under spaces and the agents panel); when not set, compact mode keeps the normal rows. `[ui.sidebar.compact.agents] rows` also replaces `rows_by_agent`. Compact mode sets `space_gap` to 0; `row_gap` still applies. Example for a laptop: `[ui.sidebar.compact.spaces]` `rows = [["state_icon", "workspace"]]`. Roomy on a tall screen: `space_gap = 1`. |
 | `[ui.sidebar] agent_indent` | `2` | Columns an agent row under a space is indented by, on top of the row's own padding (worktree child spaces add 4). |
 | `[ui.sidebar] agent_panel_padding` | `1` | Blank columns before each row of the agents panel, before its "agents" title and its space headers. Capped at 8. Click areas are full width, so they do not change. |
 | `[ui] goto_footer_rule` | `false` | `true` draws a horizontal rule, like the one under the search line, between the Go to list (`prefix+g`) and its three footer lines (selected row, path, key help). The list loses one row. |

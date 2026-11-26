@@ -192,7 +192,7 @@ pub(crate) fn agent_row(
         .as_deref()
         .and_then(super::detect::parse_agent_label);
     let rows = tokens::agent_rows(
-        &config.agents,
+        config.agents_cfg(),
         tokens::AgentTokenContext {
             machine,
             workspace: &workspace.label,

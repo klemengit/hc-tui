@@ -41,6 +41,9 @@ pub struct ClientChromePreferences {
     /// The sidebar collapse state the user last toggled.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sidebar_collapsed: Option<bool>,
+    /// Whether the user last switched the sidebar to compact rows.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sidebar_compact: Option<bool>,
     /// The agent-panel sort the user last clicked.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent_panel_sort: Option<AgentPanelSortConfig>,
