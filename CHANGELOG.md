@@ -8,6 +8,9 @@ All notable changes to hc-tui are documented here. The format follows
 
 ### Added
 
+- `machine = "local"` now also works on a non-persistent `popup` command:
+  the popup runs on this computer, and the `HC_FOCUSED_*` variables still
+  describe the focused pane.
 - Compact sidebar mode. `[keys] toggle_compact` (unbound by default) switches
   the sidebar between roomy and compact rows, with a short notice; the choice
   is saved per endpoint like the sidebar width. `[ui.sidebar] start_compact`

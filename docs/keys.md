@@ -140,11 +140,11 @@ later key presses.
 
 #### `machine = "local"`: run on this computer
 
-hc-tui only: a `shell` command runs on the machine of the focused terminal. Set `machine = "local"` (default
-`"focused"`) to run it on this computer even when the focused pane is on another machine, for example to raise a
-window on your desktop. `HC_FOCUSED_TERMINAL` and `HC_FOCUSED_MACHINE` are unchanged, so the command still knows which
-remote terminal was focused. `popup`, `pane` and `plugin_action` commands ignore `machine` (with a diagnostic), as does
-any value other than `"focused"` or `"local"`.
+hc-tui only: a `shell` or `popup` command runs on the machine of the focused terminal. Set `machine = "local"`
+(default `"focused"`) to run it on this computer even when the focused pane is on another machine, for example to
+raise a window on your desktop or to open a local viewer. `HC_FOCUSED_TERMINAL` and `HC_FOCUSED_MACHINE` are
+unchanged, so the command still knows which remote terminal was focused. `pane`, `plugin_action` and `persistent`
+popup commands ignore `machine` (with a diagnostic), as does any value other than `"focused"` or `"local"`.
 
 #### `screen = true`: the coloured screen
 

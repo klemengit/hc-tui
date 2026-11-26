@@ -528,10 +528,13 @@ fn machine_defaults_to_focused_and_parses_local() {
     assert_eq!(machines("shell", ""), (false, vec![]));
     assert_eq!(machines("shell", "machine = 'focused'"), (false, vec![]));
     assert_eq!(machines("shell", "machine = 'local'"), (true, vec![]));
-    // A bad value and a non-shell type keep the default, with a diagnostic.
+    assert_eq!(machines("popup", "machine = 'local'"), (true, vec![]));
+    assert_eq!(machines("popup", "machine = 'focused'"), (false, vec![]));
+    // A bad value, a pane, a plugin action or a persistent float keep the
+    // default, with a diagnostic.
     for (action, extra) in [
         ("shell", "machine = 'elsewhere'"),
-        ("popup", "machine = 'local'"),
+        ("popup", "machine = 'local'\npersistent = true"),
         ("pane", "machine = 'local'"),
     ] {
         let (local, diagnostics) = machines(action, extra);
@@ -702,7 +705,12 @@ fn recent_agent_persist_defaults_to_off_and_parses() {
 
 #[test]
 fn help_mode_keys_defaults_to_off_and_parses() {
-    assert!(!load_text("[ui]\nsidebar_width = 30\n").config.ui.help_mode_keys);
+    assert!(
+        !load_text("[ui]\nsidebar_width = 30\n")
+            .config
+            .ui
+            .help_mode_keys
+    );
     let loaded = load_text("[ui]\nhelp_mode_keys = true\n");
     assert!(loaded.config.ui.help_mode_keys);
     assert!(loaded.diagnostics.is_empty(), "{:?}", loaded.diagnostics);
