@@ -15,6 +15,9 @@ impl App {
         match self.chrome_drag.clone() {
             Some(ChromeDrag::PaneSplit { .. }) => self.drag_split(point, false),
             Some(ChromeDrag::SidebarWidth) => self.set_sidebar_width_from_column(point.0),
+            Some(ChromeDrag::SidebarWidthBorder) => {
+                self.set_sidebar_width_from_column(point.0.saturating_sub(1));
+            }
             Some(ChromeDrag::SidebarSection) => self.set_sidebar_section_from_row(point.1),
             Some(ChromeDrag::WorkspaceScrollbar { grab_row_offset }) => {
                 if let Some(metrics) = self.hit_map.workspace_scroll_metrics {
@@ -84,7 +87,9 @@ impl App {
         // the reference's mouse-release preference write.
         if matches!(
             self.chrome_drag,
-            Some(ChromeDrag::SidebarWidth) | Some(ChromeDrag::SidebarSection)
+            Some(ChromeDrag::SidebarWidth)
+                | Some(ChromeDrag::SidebarWidthBorder)
+                | Some(ChromeDrag::SidebarSection)
         ) {
             self.persist_chrome_preferences();
         }

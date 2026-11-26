@@ -707,3 +707,16 @@ fn help_mode_keys_defaults_to_off_and_parses() {
     assert!(loaded.config.ui.help_mode_keys);
     assert!(loaded.diagnostics.is_empty(), "{:?}", loaded.diagnostics);
 }
+
+#[test]
+fn sidebar_drag_border_defaults_to_off_and_parses() {
+    assert!(
+        !load_text("[ui]\nsidebar_width = 30\n")
+            .config
+            .ui
+            .sidebar_drag_border
+    );
+    let loaded = load_text("[ui]\nsidebar_drag_border = true\n");
+    assert!(loaded.config.ui.sidebar_drag_border);
+    assert!(loaded.diagnostics.is_empty(), "{:?}", loaded.diagnostics);
+}

@@ -101,6 +101,8 @@ pub struct ClientShellConfig {
     pub pin_limit: usize,
     /// `[ui] help_mode_keys` — the help heads a mode group with its entering key.
     pub help_mode_keys: bool,
+    /// `[ui] sidebar_drag_border` — the pane border next to the sidebar drags it too.
+    pub sidebar_drag_border: bool,
     pub status_indicators: StatusIndicatorStyle,
     pub theme_name: String,
     pub theme_runtime: ThemeRuntimeConfig,
@@ -212,6 +214,7 @@ impl ClientShellConfig {
             agent_panel_pins: ui.agent_panel_pins,
             pin_limit: ui.pin_limit,
             help_mode_keys: ui.help_mode_keys,
+            sidebar_drag_border: ui.sidebar_drag_border,
             status_indicators: ui.status_indicators,
             theme_name,
             theme_runtime,

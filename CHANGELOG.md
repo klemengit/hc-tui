@@ -11,6 +11,9 @@ All notable changes to hc-tui are documented here. The format follows
 - `[ui] help_mode_keys = true` shows the key that enters navigate mode in
   its group header of the keybinds help (`navigation · alt+e`, or
   `· unbound`). Default `false`.
+- `[ui] sidebar_drag_border = true` lets the pane border drawn right next to
+  the sidebar (`pane_outer_borders`) drag the sidebar width too, like the
+  divider column. Double-click resets the width. Default `false`.
 
 ### Changed
 

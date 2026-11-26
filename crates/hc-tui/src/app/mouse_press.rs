@@ -27,7 +27,8 @@ impl App {
             self.persist_chrome_preferences();
             return;
         }
-        if contains(hits.sidebar_divider, point) {
+        let on_border = self.on_sidebar_border(&hits, point);
+        if contains(hits.sidebar_divider, point) || on_border {
             let now = Instant::now();
             let double = self
                 .last_divider_click
@@ -38,8 +39,13 @@ impl App {
                 self.sidebar_width_manual = false;
                 self.persist_chrome_preferences();
             } else {
-                self.chrome_drag = Some(ChromeDrag::SidebarWidth);
-                self.set_sidebar_width_from_column(point.0);
+                if on_border {
+                    self.chrome_drag = Some(ChromeDrag::SidebarWidthBorder);
+                    self.set_sidebar_width_from_column(point.0.saturating_sub(1));
+                } else {
+                    self.chrome_drag = Some(ChromeDrag::SidebarWidth);
+                    self.set_sidebar_width_from_column(point.0);
+                }
             }
             return;
         }
@@ -217,5 +223,42 @@ impl App {
             }
             self.focus_pane(hit.pane_id.clone());
         }
+    }
+}
+
+impl App {
+    /// `[ui] sidebar_drag_border`: the column right of the sidebar divider
+    /// counts as the divider when a pane draws its left border there (outer
+    /// border). Pane content and gaps without a border stay unchanged.
+    fn on_sidebar_border(
+        &self,
+        hits: &crate::chrome::render::ShellHitMap,
+        point: (u16, u16),
+    ) -> bool {
+        let divider = hits.sidebar_divider;
+        self.shell.sidebar_drag_border
+            && divider.width > 0
+            && point.0 == divider.right()
+            && point.1 >= divider.y
+            && point.1 < divider.bottom()
+            && self.pane_border_at(point)
+    }
+
+    /// Whether a pane draws its left border in this cell.
+    fn pane_border_at(&self, point: (u16, u16)) -> bool {
+        let layout = self.shell.layout_config().layout(
+            self.area.0,
+            self.area.1,
+            self.shell_state.sidebar_collapsed,
+            crate::app::pane_geometry::focused_tab_count(self),
+            self.sidebar_width,
+        );
+        crate::app::pane_geometry::pane_infos(self, layout.pane_surface)
+            .iter()
+            .any(|info| {
+                info.rect.x == point.0
+                    && contains(info.rect, point)
+                    && info.borders.contains(ratatui::widgets::Borders::LEFT)
+            })
     }
 }

@@ -40,6 +40,9 @@ pub(crate) enum ChromeDrag {
         core: String,
     },
     SidebarWidth,
+    /// The same drag, grabbed on the pane border one column right of the
+    /// sidebar (`[ui] sidebar_drag_border`).
+    SidebarWidthBorder,
     SidebarSection,
     WorkspaceScrollbar {
         grab_row_offset: u16,

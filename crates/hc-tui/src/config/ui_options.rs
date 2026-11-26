@@ -115,6 +115,9 @@ pub struct UiConfig {
     /// hc-tui's own key: the keybinds help (`prefix+?`) heads a mode group
     /// with the key that enters the mode. Default: false.
     pub help_mode_keys: bool,
+    /// hc-tui's own key: the pane border right next to the sidebar also drags
+    /// the sidebar width. Default: false.
+    pub sidebar_drag_border: bool,
     /// Agent status indicator style. Saved values are "dots" or "symbols". Default: "dots".
     pub status_indicators: StatusIndicatorStyle,
     /// Expanded sidebar row composition.
@@ -166,6 +169,7 @@ impl Default for UiConfig {
             agent_panel_pins: false,
             pin_limit: 0,
             help_mode_keys: false,
+            sidebar_drag_border: false,
             status_indicators: StatusIndicatorStyle::Dots,
             sidebar: SidebarConfig::default(),
             accent: "cyan".into(),
