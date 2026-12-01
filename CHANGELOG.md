@@ -28,26 +28,6 @@ All notable changes to hc-tui are documented here. The format follows
 - `[ui] sidebar_drag_border = true` lets the pane border drawn right next to
   the sidebar (`pane_outer_borders`) drag the sidebar width too, like the
   divider column. Double-click resets the width. Default `false`.
-
-### Changed
-
-- A shown float (`Alt+F` popup) takes every key except its popup chords: the
-  `Alt+arrow` tab and agent shortcuts, `Ctrl+G` and keys typed while the
-  keyboard is locked now reach the float's program instead of switching tabs,
-  locking, or landing on the pane behind it. `Alt+F` still hides the float,
-  even while locked.
-
-### Fixed
-
-- `[ui] recent_agent_order = "prompt"`: agents never prompted now follow the
-  prompted ones in space order; before, they were ordered by focus, so visiting
-  them reordered the list and the agents panel.
-- `PageUp` and `PageDown` inside a float page the float's own scrollback, under
-  the same rule as a pane (normal screen, no mouse reporting); before, they
-  reached the program, which usually ignored them.
-
-### Added
-
 - `[keys] pin_agent` and `next_pinned_agent` (unbound by default): a
   hand-made working set. `pin_agent` pins the focused agent at the end of the
   pin list or unpins it; `next_pinned_agent` focuses the next pin in that
@@ -133,6 +113,108 @@ All notable changes to hc-tui are documented here. The format follows
   (`"shift+k"`): with `navigate_tree`, jump to the first space of the
   next / current-then-previous machine, wrapping at the ends. The keys also
   jump between machines in the Go to list (no wrap), and its key help shows them.
+
+
+## 0.1.24 — 2026-11-30
+
+### Fixed
+
+- A folder space that forms again in the same folder no longer joins the tab of an
+  earlier, still-running generation. When the stored adoption points at a tab that
+  a live terminal outside the new batch still carries, the new agent gets a fresh tab
+  in the same space. A mapping another client wrote in the meantime still wins (#87).
+
+## 0.1.23 — 2026-11-29
+
+### Added
+
+- With `agent_panel_space_headers`, the grouped agents panel's space headers
+  fold and unfold their agents on a click, shown by a `▾` or `▸` chevron. Folds
+  are remembered per machine across restarts, and moving to an agent of a
+  folded space unfolds it.
+- `[ui] nest_worker_terminals` (default `true`): a worker — a terminal started
+  from another terminal — that has no placement of its own gets no tab,
+  following the Herdr app. Only terminals with a `parent` are affected;
+  `nest_worker_terminals = false` keeps them as tabs. Its agent row nests under its parent's row in the grouped
+  agents panel, with or without space headers, with `├`, `└` and `│`
+  connectors, and reads as the worker's own name in every panel mode. A
+  finished worker reads as idle and an `error` as blocked, and a parent takes
+  the urgency of its most urgent worker. Clicking the row opens the worker in
+  an interactive popup titled `from <parent>`, with `↗ keep` and `×` in its
+  title bar; `↗ keep` adds a tab in the parent's space, promoting a folder
+  space so it keeps its folder name. Prefix then `Esc` or `Enter` close or
+  keep it from the keyboard. A click on an agent row or space header acts
+  through any open popup, dismissing it first.
+
+### Changed
+
+- The README and the project page show 0.1.22, with new screenshots and animations.
+- Public install and status docs match the v0.1.22 release: official `hc`
+  0.1.22 is the tested build, mise `github:followcat/hc-tui` is listed as an
+  install path, and Homebrew upgrade commands are no longer shown as if core
+  or cask shipped hc-tui.
+
+### Fixed
+
+- Peek's keep refuses a terminal on another machine than the focused one,
+  instead of labelling it with the focused machine's space.
+- A machine's menu offers New workspace, so a workspace can be made on any
+  connected machine, including an empty one (#82).
+- The keybinds overlay keeps each key and its description on one row when one
+  action has many keys.
+
+## 0.1.22 — 2026-11-27
+
+### Changed
+
+- **Layered modal popups with dimmed backdrops, breathing padding, rounded borders, and drop shadows.** Modals, navigator, settings, update cards, dialogs, peek, floating popups, and context menus now separate visually from the background using theme-derived surface elevation and shadows, fix wide CJK characters straddling popup, overlay, and shadow edges, and add `[ui] popup_backdrop = "dim" | "none"` and `[ui] popup_shadow = true | false` toggles (`docs/keys.md`, `docs/parity.md`).
+
+## 0.1.21 — 2026-11-26
+
+### Added
+
+- Custom commands (`[[keys.command]]`: Popup, pane and shell commands, and
+  persistent floats) get `HC_FOCUSED_TERMINAL`, `HC_FOCUSED_MACHINE`,
+  `HC_FOCUSED_SPACE` and `HC_FOCUSED_TAB`: the terminal that had focus when
+  the key was pressed. Unset when nothing is focused. A `shell` command gets
+  them only if it mentions them, and then needs a POSIX shell on its machine.
+  See docs/keys.md.
+- `[[keys.command]]` `machine = "local"` (default `"focused"`): a `shell`
+  command runs on this computer instead of the focused pane's machine.
+  `HC_FOCUSED_TERMINAL` and `HC_FOCUSED_MACHINE` still name the focused pane.
+  Other types ignore it with a diagnostic.
+
+### Fixed
+
+- **Persistent floats keep their configured size across restarts and config reloads.** Adopted floats look up `hc-tui.command` in `[[keys.command]]` on adoption, show, hide, and host resize (falling back to the stored or default size only when no binding matches), so an `80%` float stays `80%` instead of collapsing to half the pane.
+
+## 0.1.20 — 2026-11-25
+
+### Changed
+
+- A shown float (`Alt+F` popup) takes every key except its popup chords: the
+  `Alt+arrow` tab and agent shortcuts, `Ctrl+G` and keys typed while the
+  keyboard is locked now reach the float's program instead of switching tabs,
+  locking, or landing on the pane behind it. `Alt+F` still hides the float,
+  even while locked. (#68)
+- A workspace whose name nobody chose follows the folder its first terminal
+  works in now, as the herdr app does; a name you typed still wins. A new tab
+  and a new workspace open where the focused terminal works now, instead of
+  the folder the space was created in. (#65)
+
+### Fixed
+
+- `[ui] recent_agent_order = "prompt"`: agents never prompted now follow the
+  prompted ones in space order; before, they were ordered by focus, so visiting
+  them reordered the list and the agents panel.
+- `PageUp` and `PageDown` inside a float page the float's own scrollback, under
+  the same rule as a pane (normal screen, no mouse reporting); before, they
+  reached the program, which usually ignored them. (#68)
+- When a pane's program exits, focus moves to a sibling pane in the same tab
+  instead of jumping to the first space. (#67)
+- Finished terminals of a space the herdr app closed stay hidden, instead of
+  coming back as a space named by its raw id, whatever order they were
+  created in. (#66, #69)
 
 ## 0.1.19 — 2026-11-24
 

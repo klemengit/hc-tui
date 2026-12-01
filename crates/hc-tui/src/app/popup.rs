@@ -6,17 +6,34 @@
 //! dismisses them — the reference's `popup_owner_tab_id` rule.
 use super::input::{MouseButton, MouseEventKind, MouseInput, TerminalKey};
 use super::pane::{Pane, Role, Spec};
+use super::worker_popup::WorkerPopup;
 use super::*;
 use crate::app::creation::program_env;
 use crate::config::{CustomCommandAction, CustomCommandKeybind};
 use crate::operations::Action;
 use crate::popup_size::{PopupLayout, PopupSize, resolve_popup_geometry, resolve_popup_layout};
 use ratatui::layout::Rect;
+use ratatui::widgets::Clear;
 use std::collections::BTreeMap;
 
 /// Fit an attach to resolved popup terminal cells.
 pub(super) fn popup_fit(pane: &mut Pane, geometry: crate::popup_size::PopupResolvedGeometry) {
     pane.allocated(geometry.terminal_cols, geometry.terminal_rows);
+}
+
+fn popup_dimensions(
+    live: &crate::config::LiveKeybindConfig,
+    popup: &PopupState,
+) -> (Option<PopupSize>, Option<PopupSize>) {
+    match popup.key.as_ref().filter(|_| popup.persistent) {
+        Some(key) => super::float_reconcile::resolve_float_size(
+            live,
+            &key.command,
+            popup.width,
+            popup.height,
+        ),
+        None => (popup.width, popup.height),
+    }
 }
 
 /// The reference marks popup-owned terminals so client surfaces can keep
@@ -56,6 +73,9 @@ pub(super) struct PopupState {
     /// The terminal showed up in the inventory at least once — only then
     /// does disappearance mean "exited" instead of "not yet published".
     pub seen: bool,
+    /// Set for a worker popup: a worker terminal opened from its agent row.
+    /// Closing it only detaches, and its keys follow the worker chords.
+    pub worker: Option<WorkerPopup>,
 }
 
 /// The `[[keys.command]]` geometry stashed while `terminal.run` is in
@@ -291,6 +311,7 @@ impl App {
             created_ms,
             seen: false,
             screen: self.popup_screen.take(),
+            worker: None,
         });
     }
 
@@ -306,9 +327,19 @@ impl App {
         height: Option<PopupSize>,
         layout: PopupLayout,
     ) -> Option<crate::popup_size::PopupResolvedGeometry> {
-        let pane = (layout.placement == crate::popup_size::PopupPlacement::Pane)
-            .then(|| super::pane_geometry::focused_pane_inner(self, self.area.0, self.area.1));
-        resolve_popup_layout(width, height, layout, self.frame_area(), pane)
+        resolve_popup_layout(
+            width,
+            height,
+            layout,
+            self.frame_area(),
+            self.popup_pane_rect(layout),
+        )
+    }
+
+    /// The focused pane's terminal grid, for `placement = "pane"`.
+    fn popup_pane_rect(&self, layout: PopupLayout) -> Option<Rect> {
+        (layout.placement == crate::popup_size::PopupPlacement::Pane)
+            .then(|| super::pane_geometry::focused_pane_inner(self, self.area.0, self.area.1))
     }
 
     pub(super) fn frame_area(&self) -> Rect {
@@ -326,12 +357,16 @@ impl App {
 
     /// Close the popup: detach and kill the owned terminal — the
     /// reference's `close_popup_pane` drops the runtime; the core's
-    /// equivalent is `terminal.kill` on the `hc-tui.popup` child.
+    /// equivalent is `terminal.kill` on the `hc-tui.popup` child. A worker
+    /// popup is only detached, never killed (`finish_worker_popup_close`).
     pub(super) fn close_popup(&mut self) {
         self.popup_selection = None;
         self.popup_gesture = None;
         if let Some(mut popup) = self.popup.take() {
             popup.pane.want(None);
+            if self.finish_worker_popup_close(&popup) {
+                return;
+            }
             // `rm` terminals are reaped on exit when the last attach
             // detaches, so the kill can legitimately arrive after the
             // core already removed it — `allow_gone` keeps that quiet.
@@ -374,7 +409,7 @@ impl App {
             } else {
                 let owner_gone = popup.owner_tab.is_some()
                     && popup.owner_tab != self.projection.snapshot.focused_tab_id;
-                if owner_gone || lost {
+                if owner_gone || lost || super::worker_popup::finished(&self.view, popup) {
                     self.close_popup();
                 }
             }
@@ -453,19 +488,40 @@ impl App {
         false
     }
 
-    /// Re-resolve geometry on a host resize and refit the popup attach —
-    /// the reference drops the popup selection on a size change. Hidden
-    /// float leases refit from their stored geometry as well.
+    /// Keep the shown popup and hidden float leases matched to `area` and
+    /// the current bindings; clears popup selection only when the shown
+    /// popup's terminal size changes.
+    pub(super) fn sync_popup_geometry(&mut self, area: Rect) {
+        if let Some(popup) = self.popup.as_mut() {
+            let (width, height) = popup_dimensions(&self.live, popup);
+            popup.width = width;
+            popup.height = height;
+        }
+        let geometry = self.popup.as_ref().and_then(|popup| {
+            resolve_popup_layout(
+                popup.width,
+                popup.height,
+                popup.layout,
+                area,
+                self.popup_pane_rect(popup.layout),
+            )
+        });
+        if let (Some(geometry), Some(popup)) = (geometry, self.popup.as_mut()) {
+            let target = (geometry.terminal_cols, geometry.terminal_rows);
+            if popup.pane.allocated_size() != target {
+                self.popup_selection = None;
+                popup_fit(&mut popup.pane, geometry);
+            }
+        }
+        self.floats_resize(area);
+    }
+
+    /// Re-resolve geometry on a host resize or config reload and refit
+    /// both the shown popup and hidden float leases.
     pub(super) fn popup_resize(&mut self) {
         self.popup_selection = None;
         let area = self.frame_area();
-        if let Some(popup) = self.popup.as_ref()
-            && let Some(geometry) = self.popup_geometry(popup.width, popup.height, popup.layout)
-            && let Some(popup) = self.popup.as_mut()
-        {
-            popup_fit(&mut popup.pane, geometry);
-        }
-        self.floats_resize(area);
+        self.sync_popup_geometry(area);
     }
 
     /// Send a host mouse event to the popup terminal — the reference's
@@ -542,6 +598,9 @@ impl App {
         if self.popup_pending.is_some() {
             return true;
         }
+        if let Some(handled) = self.worker_popup_mouse(mouse) {
+            return handled;
+        }
         if let Some(hit) = self.hit_map.popup.clone() {
             if self.handle_popup_mouse_selection(&hit, mouse) {
                 return true;
@@ -585,21 +644,21 @@ impl App {
         self.popup.is_some()
     }
 
-    /// Peek floats like herdr-app's 0.8 dialog; a press outside closes it.
-    fn peek_outer(&self) -> Option<Rect> {
+    /// Peek floats centered like herdr-app's 0.8 dialog.
+    fn peek_geometry(&self) -> Option<crate::popup_size::PopupResolvedGeometry> {
         self.peek.as_ref()?;
         resolve_popup_geometry(
             Some(PopupSize::Percent(80)),
             Some(PopupSize::Percent(80)),
             self.frame_area(),
         )
-        .map(|g| g.outer)
     }
 
     pub(super) fn peek_mouse(&mut self, mouse: &super::input::MouseInput) -> bool {
-        let Some(outer) = self.peek_outer() else {
+        let Some(geom) = self.peek_geometry() else {
             return false;
         };
+        let outer = geom.outer;
         let inside = mouse.col >= outer.x
             && mouse.col < outer.x + outer.width
             && mouse.row >= outer.y
@@ -611,6 +670,7 @@ impl App {
             )
         {
             self.close_peek();
+            return !self.press_goes_through(mouse);
         }
         true
     }
@@ -618,67 +678,95 @@ impl App {
     /// Draw the peek overlay, then the popup over it. The popup owns the
     /// host cursor while open; a peek never gets one (observe-only).
     pub(super) fn draw_popups(&mut self, buf: &mut ratatui::buffer::Buffer, now: Instant) {
+        use crate::chrome::popup_frame::{
+            PopupChrome, PopupGeometry, dim_backdrop, dim_backdrop_in, overlay_bg, paint_frame,
+            paint_frame_clipped,
+        };
         use ratatui::style::{Modifier, Style};
-        use ratatui::widgets::{Block, Borders, Clear, Paragraph, Widget};
+        use ratatui::widgets::{Block, BorderType, Borders, Paragraph, Widget};
         self.hit_map.popup = None;
         if self.popup.is_none() && self.peek.is_none() {
             return;
         }
         // The source composes overlays by rebuilding the wire frame as
         // ratatui cells (wire.rs u16_to_modifier drops extended underline
-        // bits); neither overlay dims the background.
+        // bits).
         for cell in &mut buf.content {
             cell.modifier = Modifier::from_bits_truncate(cell.modifier.bits() & !0xf000);
         }
-        let palette = &self.shell.palette;
-        if let Some(outer) = self.peek_outer()
-            && let Some(peek) = self.peek.as_mut()
-        {
-            Clear.render(outer, buf);
+        let backdrop = self.shell.popup_backdrop;
+        let shadow = self.shell.popup_shadow;
+        let mut dimmed_full = false;
+        if let Some(g) = self.peek_geometry() {
+            dim_backdrop(buf, &self.shell.palette, backdrop, None);
+            dimmed_full = true;
             let title = self
-                .view
-                .inventory
-                .get(&peek.terminal)
-                .and_then(|t| t.labels.get("herdr.title").cloned())
-                .filter(|t| !t.is_empty())
-                .unwrap_or_else(|| peek.terminal.clone());
-            let block = Block::default()
-                .borders(Borders::ALL)
-                .border_style(Style::default().fg(palette.accent).bg(palette.panel_bg))
-                .style(Style::default().bg(palette.panel_bg))
-                .title(format!(
-                    " peek {title} — enter keeps it as a tab, esc closes "
-                ));
-            let inner = block.inner(outer);
-            block.render(outer, buf);
-            let header = Rect::new(inner.x, inner.y, inner.width, 1);
-            let surface = Rect::new(
-                inner.x,
-                inner.y + 1,
-                inner.width,
-                inner.height.saturating_sub(1),
-            );
-            Paragraph::new(format!(" {}", title))
-                .style(
-                    Style::default()
-                        .fg(palette.text)
-                        .bg(palette.panel_bg)
-                        .add_modifier(Modifier::BOLD),
-                )
-                .render(header, buf);
-            Clear.render(surface, buf);
-            super::draw::draw_terminal(&mut peek.pane, surface, buf, now, true);
-            // The peek surface is composed into the rebuilt ratatui
-            // frame: its extended underline bits drop too.
-            for cell in &mut buf.content {
-                cell.modifier = Modifier::from_bits_truncate(cell.modifier.bits() & !0xf000);
+                .peek
+                .as_ref()
+                .and_then(|peek| {
+                    self.view
+                        .inventory
+                        .get(&peek.terminal)
+                        .and_then(|t| t.labels.get("herdr.title").cloned())
+                        .filter(|t| !t.is_empty())
+                        .or_else(|| Some(peek.terminal.clone()))
+                })
+                .unwrap_or_default();
+            if let Some(peek) = self.peek.as_mut() {
+                let palette = &self.shell.palette;
+                let frame_geom = PopupGeometry {
+                    outer: g.outer,
+                    border: g.frame,
+                    inner: g.inner,
+                };
+                paint_frame(
+                    buf,
+                    frame_geom,
+                    palette.accent,
+                    PopupChrome::Terminal,
+                    palette,
+                    shadow,
+                );
+                let ov_bg = overlay_bg(palette);
+                let block = Block::default()
+                    .borders(Borders::ALL)
+                    .border_type(BorderType::Rounded)
+                    .border_style(Style::default().fg(palette.accent).bg(ov_bg))
+                    .style(Style::default().bg(ov_bg))
+                    .title(format!(
+                        " peek {title} — enter keeps it as a tab, esc closes "
+                    ));
+                let inner = block.inner(g.frame);
+                block.render(g.frame, buf);
+                let header = Rect::new(inner.x, inner.y, inner.width, 1);
+                let surface = Rect::new(
+                    inner.x,
+                    inner.y + 1,
+                    inner.width,
+                    inner.height.saturating_sub(1),
+                );
+                Paragraph::new(format!(" {}", title))
+                    .style(
+                        Style::default()
+                            .fg(palette.text)
+                            .bg(ov_bg)
+                            .add_modifier(Modifier::BOLD),
+                    )
+                    .render(header, buf);
+                crate::chrome::wide::clear_overlay(buf, surface);
+                super::draw::draw_terminal(&mut peek.pane, surface, buf, now, true);
+                // The peek surface is composed into the rebuilt ratatui
+                // frame: its extended underline bits drop too.
+                for cell in &mut buf.content {
+                    cell.modifier = Modifier::from_bits_truncate(cell.modifier.bits() & !0xf000);
+                }
             }
         }
-        let Some(geometry) = self
-            .popup
-            .as_ref()
-            .and_then(|p| self.popup_geometry(p.width, p.height, p.layout))
-        else {
+        let frame_area = self.frame_area();
+        let Some(geometry) = self.popup.as_ref().and_then(|p| {
+            let (width, height) = popup_dimensions(&self.live, p);
+            self.popup_geometry(width, height, p.layout)
+        }) else {
             return;
         };
         let persistent = self.popup.as_ref().is_some_and(|p| p.persistent);
@@ -687,12 +775,6 @@ impl App {
             // Cheap and idempotent: a pane-placed popup follows layout
             // changes between host resizes.
             popup_fit(&mut popup.pane, geometry);
-        }
-        if persistent {
-            // The persistent float dresses the frame its size deserves:
-            // dimmed backdrop, drop shadow, then the rounded block.
-            self.dim_float_backdrop(buf);
-            self.draw_float_shadow(buf, geometry.outer);
         }
         if !framed {
             Clear.render(geometry.outer, buf);
@@ -720,12 +802,32 @@ impl App {
             };
             return;
         }
-        Clear.render(geometry.outer, buf);
+        if !dimmed_full {
+            if persistent {
+                dim_backdrop_in(buf, frame_area, &self.shell.palette, backdrop, None);
+            } else {
+                dim_backdrop(buf, &self.shell.palette, backdrop, None);
+            }
+        }
+        let border_fg = self.float_border_color(persistent);
+        let frame_geom = PopupGeometry {
+            outer: geometry.outer,
+            border: geometry.frame,
+            inner: geometry.inner,
+        };
+        paint_frame_clipped(
+            buf,
+            frame_geom,
+            frame_area,
+            border_fg,
+            PopupChrome::Terminal,
+            &self.shell.palette,
+            shadow,
+        );
+        let ov_bg = overlay_bg(&self.shell.palette);
         let block = if persistent {
-            self.float_block(geometry.outer)
+            self.float_block(geometry.frame)
         } else {
-            // The ephemeral reference title is the terminal's manual
-            // label or "popup" — plain square frame, no dressing.
             let title = self
                 .popup
                 .as_ref()
@@ -733,17 +835,19 @@ impl App {
                 .and_then(|t| t.labels.get("herdr.title").cloned())
                 .filter(|t| !t.is_empty())
                 .unwrap_or_else(|| "popup".to_owned());
+            let title = self.popup_border_title(title);
             Block::default()
                 .borders(Borders::ALL)
-                .border_style(Style::default().fg(palette.accent).bg(palette.panel_bg))
-                .style(Style::default().bg(palette.panel_bg))
+                .border_type(BorderType::Rounded)
+                .border_style(Style::default().fg(border_fg).bg(ov_bg))
+                .style(Style::default().bg(ov_bg))
                 .title(title)
         };
         let Some(popup) = self.popup.as_mut() else {
             return;
         };
-        let inner = block.inner(geometry.outer);
-        block.render(geometry.outer, buf);
+        let inner = block.inner(geometry.frame);
+        block.render(geometry.frame, buf);
         // The attach's cells are `terminal_cols` wide — one column
         // narrower than `inner` when the popup is wide, like the
         // reference's `terminal_width` asymmetry.
@@ -753,11 +857,10 @@ impl App {
             inner.width.min(geometry.terminal_cols),
             inner.height.min(geometry.terminal_rows),
         );
-        // The block fills the interior with `panel_bg`; the reference
-        // leaves the covered cells on the terminal default background
-        // (`blit_pane_surface` only paints terminal cells), so reset
-        // exactly the surface area and keep the panel fill outside it.
-        Clear.render(surface, buf);
+        // The block fills the interior with `overlay_bg`; reset
+        // the terminal surface area so VT cells keep their default
+        // background transparency (`blit_pane_surface` only paints terminal cells).
+        crate::chrome::wide::clear_overlay(buf, surface);
         let wish = super::draw::draw_terminal(&mut popup.pane, surface, buf, now, false);
         // The popup's VT cells went through the same ratatui rebuild in
         // the reference — extended underline bits collapse to single.
@@ -773,6 +876,7 @@ impl App {
             pane_id: popup_terminal,
         });
         self.render_popup_selection(buf, inner);
+        self.draw_worker_titlebar(buf, geometry.frame);
         // The returned wish is surface-relative; shift into frame cells.
         self.want_cursor = super::draw::CursorWish {
             pos: wish.pos.map(|(x, y)| (surface.x + x, surface.y + y)),
@@ -829,39 +933,21 @@ impl App {
         true
     }
 
-    /// `↗ keep`: adopt the peeked terminal into a fresh tab of the focused
-    /// space — the layout CAS plus `terminal.keep`, then dismiss the peek.
+    /// `↗ keep` on a peek: close it first, then keep its terminal.
     fn keep_peek(&mut self) {
         let Some(peek) = self.peek.take() else {
             return;
         };
+        let mut pane = peek.pane;
+        pane.want(None);
         let created_ms = self
             .view
             .inventory
             .get(&peek.terminal)
             .map(|t| t.created_ms)
             .unwrap_or(peek.created_ms);
-        let terminal = peek.terminal.clone();
-        let mut pane = peek.pane;
-        pane.want(None);
-        match self.creation(None, false) {
-            Ok(creation) => {
-                let labels = creation
-                    .params
-                    .labels
-                    .iter()
-                    .filter(|(k, _)| k.as_str() != "herdr.seen")
-                    .map(|(k, v)| (k.clone(), v.clone()))
-                    .collect();
-                self.submit_action(Action::PeekKeep {
-                    edit: creation.edit,
-                    terminal,
-                    created_ms,
-                    labels,
-                    order: creation.order,
-                });
-            }
-            Err(error) => self.show_notice("Keep unavailable", &error),
+        if let Err(error) = self.keep_terminal(peek.terminal, created_ms) {
+            self.show_notice("Keep unavailable", &error);
         }
     }
 }

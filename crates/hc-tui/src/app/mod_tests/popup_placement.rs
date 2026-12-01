@@ -161,6 +161,7 @@ async fn the_popup_draws_on_the_pane_and_keys_go_to_it() {
         key: None,
         created_ms: 1,
         seen: true,
+        worker: None,
     });
     let mut term = Terminal::new(TestBackend::new(120, 40)).unwrap();
     app.sched.mark_dirty(Instant::now());

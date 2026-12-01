@@ -118,8 +118,18 @@ pub struct UiConfig {
     /// hc-tui's own key: the pane border right next to the sidebar also drags
     /// the sidebar width. Default: false.
     pub sidebar_drag_border: bool,
+    /// hc-tui's own key: give a terminal started from another terminal (a
+    /// worker) with no placement of its own no tab and no pane. Its agent
+    /// row nests under the parent's and opens the worker in a popup, and it
+    /// is hidden once finished, as the herdr app does. Default: false (the
+    /// flat herdr TUI behaviour).
+    pub nest_worker_terminals: bool,
     /// Agent status indicator style. Saved values are "dots" or "symbols". Default: "dots".
     pub status_indicators: StatusIndicatorStyle,
+    /// Backdrop treatment behind modal popups ("dim" or "none"). Default: "dim".
+    pub popup_backdrop: PopupBackdrop,
+    /// Draw a 1-cell drop shadow around modal popups and context menus. Default: true.
+    pub popup_shadow: bool,
     /// Expanded sidebar row composition.
     pub sidebar: SidebarConfig,
     /// Accent color for highlights, borders, and navigation UI.
@@ -170,7 +180,10 @@ impl Default for UiConfig {
             pin_limit: 0,
             help_mode_keys: false,
             sidebar_drag_border: false,
+            nest_worker_terminals: true,
             status_indicators: StatusIndicatorStyle::Dots,
+            popup_backdrop: PopupBackdrop::Dim,
+            popup_shadow: true,
             sidebar: SidebarConfig::default(),
             accent: "cyan".into(),
         }

@@ -8,9 +8,9 @@ use ratatui::{
 
 pub(super) use super::agent_rows::render_space_header;
 pub(crate) use super::agent_rows::{AgentRow, PanelRow, agent_row, panel_rows, render_agent_row};
+use super::agent_urgency::urgency_by_pane;
 use super::render::{ShellHitMap, display_width, put_text};
 use super::snapshot::ClientShellSnapshot;
-use super::status::status_priority;
 
 pub(crate) fn ordered_agent_pane_ids(
     snapshot: &ClientShellSnapshot,
@@ -32,18 +32,20 @@ pub(crate) fn ordered_agent_pane_ids(
     let mut agents = snapshot.agents.iter().collect::<Vec<_>>();
     if sort == crate::config::AgentPanelSortConfig::Recent {
         // Agents never focused follow, in priority order.
+        let urgency = urgency_by_pane(&snapshot.agents);
         agents.sort_by_key(|agent| {
             (
                 agent.recent_rank.unwrap_or(usize::MAX),
-                std::cmp::Reverse(status_priority(agent.agent_status)),
+                std::cmp::Reverse(urgency.of(&agent.pane_id)),
                 std::cmp::Reverse(agent.state_change_seq),
             )
         });
     }
     if sort == crate::config::AgentPanelSortConfig::Priority {
+        let urgency = urgency_by_pane(&snapshot.agents);
         agents.sort_by_key(|agent| {
             (
-                std::cmp::Reverse(status_priority(agent.agent_status)),
+                std::cmp::Reverse(urgency.of(&agent.pane_id)),
                 std::cmp::Reverse(agent.state_change_seq),
             )
         });
@@ -56,11 +58,14 @@ pub(crate) fn ordered_agent_pane_ids(
         .collect()
 }
 
+// One argument over the lint's limit: the fold set joins the source's list.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn render_agent_panel(
     buffer: &mut Buffer,
     area: Rect,
     snapshot: &ClientShellSnapshot,
     config: &super::ClientShellConfig,
+    folded: &std::collections::HashSet<String>,
     agent_scroll: &mut usize,
     reveal_focused_agent: &mut bool,
     hits: &mut ShellHitMap,
@@ -75,7 +80,7 @@ pub(crate) fn render_agent_panel(
         return;
     }
 
-    let rows = panel_rows(snapshot, config);
+    let rows = panel_rows(snapshot, config, folded);
     let target = std::mem::take(reveal_focused_agent)
         .then(|| {
             rows.iter()
@@ -97,8 +102,19 @@ pub(crate) fn render_agent_panel(
         PanelRow::lines,
         |buffer, rect, row, hits| match row {
             PanelRow::Rule => super::agent_rows::render_pin_rule(buffer, rect, config),
-            PanelRow::Space { label, gap } => {
-                render_space_header(buffer, rect, label, *gap, config);
+            PanelRow::Space {
+                label,
+                workspace_id,
+                gap,
+                collapsed,
+            } => {
+                if let Some(line) =
+                    render_space_header(buffer, rect, (label, *collapsed), *gap, config)
+                {
+                    hits.extra
+                        .agent_space_headers
+                        .push((line, workspace_id.clone()));
+                }
             }
             PanelRow::Agent(row) => {
                 hits.agents.push((rect, row.pane_id.clone()));
@@ -134,7 +150,10 @@ pub(crate) fn render_agent_panel_header(
         area.x,
         area.y + 1,
         area.width,
-        &format!("{}agents", " ".repeat(config.indents.agent_panel_padding.into())),
+        &format!(
+            "{}agents",
+            " ".repeat(config.indents.agent_panel_padding.into())
+        ),
         Style::default()
             .fg(config.palette.overlay0)
             .add_modifier(Modifier::BOLD),
@@ -271,3 +290,15 @@ pub(crate) fn render_agent_list<T>(
 #[cfg(test)]
 #[path = "agents_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "agent_nesting_tests.rs"]
+mod nesting_tests;
+
+#[cfg(test)]
+#[path = "agent_names_tests.rs"]
+mod names_tests;
+
+#[cfg(test)]
+#[path = "agent_connector_tests.rs"]
+mod connector_tests;

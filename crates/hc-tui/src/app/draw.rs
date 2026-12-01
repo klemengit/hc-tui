@@ -68,6 +68,12 @@ pub fn draw(app: &mut App, frame: &mut ratatui::Frame, _now: Instant) {
         .filter(|id| app.seen_dwell_met(id))
         .filter(|id| app.displayed_pane(id).is_some_and(|p| p.has_fresh_paint()))
         .collect::<Vec<_>>();
+    // The open worker popup is a view of its worker: `displayed_pane` never
+    // returns `popup.pane`, so it is acknowledged here.
+    let painted = painted
+        .into_iter()
+        .chain(app.viewed_worker_popup())
+        .collect::<Vec<_>>();
     for pane_id in painted {
         app.presentation.acknowledge(
             &mut app.projection,
@@ -95,6 +101,10 @@ pub fn draw(app: &mut App, frame: &mut ratatui::Frame, _now: Instant) {
         collapsed_endpoints: &app.shell_state.collapsed_endpoints,
         collapsed_groups: &app.shell_state.collapsed_groups,
         remote_collapsed_groups: &app.shell_state.remote_collapsed_groups,
+        agent_folds: crate::chrome::agent_folds::AgentFolds {
+            local: &app.shell_state.collapsed_agent_spaces,
+            remote: &app.shell_state.remote_collapsed_agent_spaces,
+        },
         workspace_scroll: &mut app.shell_state.workspace_scroll,
         agent_scroll: &mut app.shell_state.agent_scroll,
         tab_scroll: &mut app.shell_state.tab_scroll,

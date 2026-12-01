@@ -60,13 +60,14 @@ impl App {
             // the focused pane from this one comparison.
             self.shell_state.reveal_focused_agent = true;
         }
+        let opts = self.read_options();
         if !self
             .project_cache
-            .is_unchanged(&self.view, self.focused.as_deref())
+            .is_unchanged_with(&self.view, self.focused.as_deref(), opts)
         {
-            let new_projection = self
-                .project_cache
-                .project(&self.view, self.focused.as_deref());
+            let new_projection =
+                self.project_cache
+                    .project_with(&self.view, self.focused.as_deref(), opts);
             let old_projection = std::mem::replace(&mut self.projection, new_projection);
             if tab_focus_or_order_changed(&old_projection.snapshot, &self.projection.snapshot) {
                 self.shell_state.reveal_focused_tab = true;
@@ -85,8 +86,10 @@ impl App {
         // The reference's `apply_active_snapshot` copy arms: pane loss
         // unarms the mode, focus re-arms/disarms it.
         self.sync_copy_focus();
-        // Focus settled: park the old owner's float, restore the new
-        // one's — before `reconcile_popups` sees the publish.
+        // Focus settled: a worker popup belongs to the tab it opened over,
+        // park the old owner's float, restore the new one's — before
+        // `reconcile_popups` sees the publish.
+        self.close_stale_worker_popup();
         self.sync_float_focus();
     }
 
@@ -105,6 +108,7 @@ impl App {
     pub(super) fn reconcile_published_view(&mut self) {
         self.fence_chrome_core();
         self.follow_shared_focus();
+        self.focus_visible_worker_parent();
         // The dead pane's context survives the reprojection for the
         // fallback below — a transient inventory view can precede the
         // layout write that names the real successor.
@@ -117,13 +121,15 @@ impl App {
         // provisional `project` runs through the incremental cache so an
         // unchanged endpoint never re-reads its structure.
         if self.mode == Mode::Normal && self.focus_missing() {
-            let provisional = (!self
-                .project_cache
-                .is_unchanged(&self.view, self.focused.as_deref()))
-            .then(|| {
-                self.project_cache
-                    .preview(&self.view, self.focused.as_deref())
-            });
+            let opts = self.read_options();
+            let provisional =
+                (!self
+                    .project_cache
+                    .is_unchanged_with(&self.view, self.focused.as_deref(), opts))
+                .then(|| {
+                    self.project_cache
+                        .preview_with(&self.view, self.focused.as_deref(), opts)
+                });
             let panes = match &provisional {
                 Some(p) => &p.snapshot.panes,
                 None => &self.projection.snapshot.panes,
@@ -164,6 +170,58 @@ impl App {
         self.reap_exited();
     }
 
+    /// Move focus off a live unplaced worker that nesting hides, climbing
+    /// a worker chain to its nearest visible ancestor. The projection, not
+    /// the bare parent link, decides visibility: a worker created before
+    /// its parent can still be a visible fallback tab.
+    pub(super) fn focus_visible_worker_parent(&mut self) {
+        if !self.shell.nest_worker_terminals {
+            return;
+        }
+        let Some(original) = self.focused.clone() else {
+            return;
+        };
+        let Some(initial) = self.view.inventory.get(&original) else {
+            return;
+        };
+        if initial.state == "finished"
+            || initial.labels.contains_key("herdr.space")
+            || initial.parent.is_none()
+        {
+            return;
+        }
+        let projection =
+            self.project_cache
+                .preview_with(&self.view, Some(&original), self.read_options());
+        let mut current = original.clone();
+        for _ in 0..16 {
+            let Some(terminal) = self.view.inventory.get(&current) else {
+                break;
+            };
+            if terminal.state == "finished" || terminal.labels.contains_key("herdr.space") {
+                break;
+            }
+            if projection
+                .snapshot
+                .panes
+                .iter()
+                .any(|pane| pane.pane_id == current)
+            {
+                break;
+            }
+            let Some(parent) = terminal.parent.as_deref() else {
+                break;
+            };
+            if !self.view.inventory.terminals().contains_key(parent) {
+                break;
+            }
+            current = parent.to_owned();
+        }
+        if current != original {
+            self.focused = Some(current);
+        }
+    }
+
     /// `self.focused` fell out of the publish's projected panes — gone
     /// from the inventory, closed by the layout document, or a
     /// popup-owned terminal the projection never lists.
@@ -186,7 +244,7 @@ impl App {
                 term.state == "finished"
                     && !self
                         .project_cache
-                        .preview(&self.view, Some(&focused))
+                        .preview_with(&self.view, Some(&focused), self.read_options())
                         .snapshot
                         .panes
                         .iter()

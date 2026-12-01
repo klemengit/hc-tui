@@ -1,5 +1,5 @@
 // Derived from herdr-app src/mirror.rs and src/layout.rs (Apache-2.0).
-use super::{Space, Tab, Tree};
+use super::{ReadOptions, Space, Tab, Tree, workers};
 use hc_proto::terminal::Terminal;
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
@@ -111,9 +111,19 @@ fn app_node(
     }
 }
 
+/// `read_with` under the default (flat) options.
+pub fn read(terms: &[&Terminal], document: &Value, machine: Option<&str>) -> Vec<Space> {
+    read_with(terms, document, machine, ReadOptions::default())
+}
+
 /// Foreign document versions and malformed individual entries are tolerated.
 /// Only terminal membership matters: never execute mod data or rewrite it.
-pub fn read(terms: &[&Terminal], document: &Value, machine: Option<&str>) -> Vec<Space> {
+pub fn read_with(
+    terms: &[&Terminal],
+    document: &Value,
+    machine: Option<&str>,
+    opts: ReadOptions,
+) -> Vec<Space> {
     let allowed = terms.iter().map(|t| t.address.as_str()).collect();
     let mut used = BTreeSet::new();
     let mut ids = BTreeSet::new();
@@ -159,6 +169,7 @@ pub fn read(terms: &[&Terminal], document: &Value, machine: Option<&str>) -> Vec
                     custom_name: !name.is_empty(),
                     folder,
                     tabs: mapped,
+                    workers: Vec::new(),
                 });
             }
         }
@@ -186,8 +197,12 @@ pub fn read(terms: &[&Terminal], document: &Value, machine: Option<&str>) -> Vec
         .iter()
         .flat_map(|s| s.tabs.iter().map(|t| t.id.clone()))
         .collect::<BTreeSet<_>>();
+    let mut placed = workers::placed_in_spaces(&spaces);
     let mut pending = BTreeMap::<(usize, String), Vec<String>>::new();
     for terminal in rest {
+        if opts.nest_workers && workers::hide_worker(terminal, &mut spaces, &mut placed) {
+            continue;
+        }
         let (key, label) = crate::project::space_of(terminal);
         // A finished terminal still tagged into an app space whose layout no
         // longer lists it belongs to a tab the app closed; one tagged with an
@@ -205,10 +220,12 @@ pub fn read(terms: &[&Terminal], document: &Value, machine: Option<&str>) -> Vec
                 custom_name: terminal.labels.contains_key("herdr.space"),
                 folder: crate::project::repository::folder(terminal).to_owned(),
                 tabs: Vec::new(),
+                workers: Vec::new(),
             });
             spaces.len() - 1
         });
         let tab_id = format!("{key}/{}", crate::project::tab_key_of(terminal));
+        placed.insert(terminal.address.clone(), (at, tab_id.clone()));
         let tabs = &mut spaces[at].tabs;
         if let Some(tab) = tabs.iter_mut().find(|t| t.id == tab_id) {
             pending
@@ -266,21 +283,17 @@ pub fn read(terms: &[&Terminal], document: &Value, machine: Option<&str>) -> Vec
     spaces
 }
 
-/// A tab key that is an identity, not a name: an adoption promotion's
-/// 128-bit hex id (creation.rs `opaque_id`) or the Herdr app's own tab id
-/// (`tb` and the same 32 hex digits), which a terminal keeps in
-/// `herdr.tab` after the app drops its tab.
 /// Whether the herdr app closed the place `terminal` was tagged into: its
 /// space is still an app space (so only its tab was closed), or it carries an
-/// app-made space id that no space in the document has any more.
+/// app-made space id that no space in the document has any more. The second
+/// holds even after a live terminal of that closed space has given it a row
+/// here, so the answer never depends on which terminal came first.
 fn closed_by_app(terminal: &Terminal, at: Option<&usize>, spaces: &[Space]) -> bool {
-    match at {
-        Some(&at) => spaces[at].from_app,
-        None => terminal
+    at.is_some_and(|&at| spaces[at].from_app)
+        || terminal
             .labels
             .get("herdr.space")
-            .is_some_and(|space| is_app_space_id(space)),
-    }
+            .is_some_and(|space| is_app_space_id(space))
 }
 
 /// The herdr app's own space id: `sp` + 32 hex digits. hc-tui's are bare
@@ -291,6 +304,10 @@ fn is_app_space_id(label: &str) -> bool {
         .is_some_and(|hex| hex.len() == 32 && hex.bytes().all(|b| b.is_ascii_hexdigit()))
 }
 
+/// A tab key that is an identity, not a name: an adoption promotion's
+/// 128-bit hex id (creation.rs `opaque_id`) or the Herdr app's own tab id
+/// (`tb` and the same 32 hex digits), which a terminal keeps in
+/// `herdr.tab` after the app drops its tab.
 fn is_opaque_tab_id(label: &str) -> bool {
     let hex = label
         .strip_prefix("tb")

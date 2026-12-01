@@ -14,17 +14,55 @@ pub(super) async fn prepare(client: &Client, creation: &mut Creation) -> Result<
     let Some(promotion) = &creation.promotion else {
         return Ok(());
     };
-    let written = super::rpc::update(client, |document| {
-        let chosen = document
-            .adoptions
-            .entry(promotion.key.clone())
-            .or_insert_with(|| promotion.proposal.clone());
-        for (key, raw) in &promotion.proposal.tabs {
+    agree(
+        client,
+        promotion,
+        &mut creation.edit,
+        &mut creation.params.labels,
+        &mut creation.order,
+    )
+    .await
+}
+
+/// Merge a proposal into the adoption currently stored by one CAS attempt.
+/// A construction-time stale mapping may be replaced only while the stored
+/// mapping is still the exact stale raw value seen then; if another client
+/// has already written a different mapping, that concurrent mapping wins.
+fn merge_tabs(chosen: &mut crate::structure::Adoption, promotion: &Promotion) {
+    for (key, raw) in &promotion.proposal.tabs {
+        let still_stale = promotion
+            .stale_tabs
+            .get(key)
+            .is_some_and(|stale| chosen.tabs.get(key) == Some(stale));
+        if still_stale {
+            chosen.tabs.insert(key.clone(), raw.clone());
+        } else {
             chosen
                 .tabs
                 .entry(key.clone())
                 .or_insert_with(|| raw.clone());
         }
+    }
+}
+
+/// The agreement step of a promotion, shared by a creation and a keep: write
+/// the proposed adoption through CAS (the stored one wins), then move the
+/// placement `edit`, the new terminal's `labels` and the tab `order` to the
+/// agreed identity, and label and keep the space's members with it. Fails
+/// before the new terminal is labelled, so an error leaves it unplaced.
+pub(super) async fn agree(
+    client: &Client,
+    promotion: &Promotion,
+    edit: &mut Edit,
+    labels: &mut BTreeMap<String, String>,
+    order: &mut Vec<String>,
+) -> Result<(), String> {
+    let written = super::rpc::update(client, |document| {
+        let chosen = document
+            .adoptions
+            .entry(promotion.key.clone())
+            .or_insert_with(|| promotion.proposal.clone());
+        merge_tabs(chosen, promotion);
         if chosen.machine != promotion.proposal.machine {
             return Err("Adoption machine changed".into());
         }
@@ -51,29 +89,23 @@ pub(super) async fn prepare(client: &Client, creation: &mut Creation) -> Result<
         .ok_or("Missing agreed adoption labels")?;
     let workspace = space_id(&chosen.space);
     let machine = chosen.machine.as_deref();
-    let tab = match &creation.edit.change {
+    let tab = match &edit.change {
         Change::Split { .. } => chosen
             .tabs
-            .get(&creation.edit.tab)
+            .get(&edit.tab)
             .cloned()
             .ok_or("Split tab no longer exists")?,
-        Change::NewTab { .. } => creation
-            .params
-            .labels
+        Change::NewTab { .. } => labels
             .get("herdr.tab")
             .cloned()
             .ok_or("Missing new tab identity")?,
         _ => return Err("Invalid creation placement".into()),
     };
-    creation.edit.space = tab_key(machine, &workspace);
-    creation.edit.tab = tab_key(machine, &tab_id(&workspace, &tab));
-    creation
-        .params
-        .labels
-        .insert("herdr.space".into(), chosen.space.clone());
-    creation.params.labels.insert("herdr.tab".into(), tab);
-    creation.order = creation
-        .order
+    edit.space = tab_key(machine, &workspace);
+    edit.tab = tab_key(machine, &tab_id(&workspace, &tab));
+    labels.insert("herdr.space".into(), chosen.space.clone());
+    labels.insert("herdr.tab".into(), tab);
+    *order = order
         .iter()
         .map(|old| {
             let key = tab_key(machine, old);
@@ -128,4 +160,43 @@ pub(super) async fn prepare(client: &Client, creation: &mut Creation) -> Result<
             .map_err(|e| e.to_string())?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn promotion(stale_tabs: BTreeMap<String, String>) -> Promotion {
+        Promotion {
+            key: "space-key".into(),
+            proposal: crate::structure::Adoption {
+                tabs: BTreeMap::from([("tab-key".into(), "proposal-tab".into())]),
+                ..Default::default()
+            },
+            members: vec![],
+            stale_tabs,
+        }
+    }
+
+    #[test]
+    fn a_still_stale_mapping_is_replaced() {
+        let mut chosen = crate::structure::Adoption {
+            tabs: BTreeMap::from([("tab-key".into(), "stored-tab".into())]),
+            ..Default::default()
+        };
+        let promotion = promotion(BTreeMap::from([("tab-key".into(), "stored-tab".into())]));
+        merge_tabs(&mut chosen, &promotion);
+        assert_eq!(chosen.tabs["tab-key"], "proposal-tab");
+    }
+
+    #[test]
+    fn a_concurrent_fresh_mapping_wins_on_a_stale_key() {
+        let mut chosen = crate::structure::Adoption {
+            tabs: BTreeMap::from([("tab-key".into(), "concurrent-tab".into())]),
+            ..Default::default()
+        };
+        let promotion = promotion(BTreeMap::from([("tab-key".into(), "stored-tab".into())]));
+        merge_tabs(&mut chosen, &promotion);
+        assert_eq!(chosen.tabs["tab-key"], "concurrent-tab");
+    }
 }

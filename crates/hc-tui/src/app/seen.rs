@@ -159,6 +159,7 @@ impl App {
             .visible_panes()
             .into_iter()
             .filter(|id| self.seen_dwell_met(id))
+            .chain(self.worker_popup_terminal().map(str::to_owned))
             .collect();
         self.seen_looked.retain(|id, _| visible.contains(id));
         for id in visible {

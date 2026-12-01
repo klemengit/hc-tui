@@ -2,18 +2,28 @@
 //! the snapshot model is neutral so `watch::View` data projects onto herdr's
 //! presentation without inventing hc-tui-specific output.
 
+pub(crate) mod agent_folds;
+pub(crate) mod agent_nesting;
 pub(crate) mod agent_rows;
+#[cfg(test)]
+mod agent_tree_fixture;
+mod agent_urgency;
+mod agent_worker_names;
 pub mod agents;
 pub(crate) mod config_diagnostic;
 pub(crate) mod copy_feedback;
 pub mod detect;
 pub(crate) mod dialogs;
+pub(crate) mod elevation;
+#[cfg(test)]
+mod elevation_tests;
 pub mod endpoint_agents;
 pub mod endpoint_sidebar;
 pub mod endpoint_sidebar_expanded;
 pub mod endpoint_sidebar_row;
 pub(crate) mod endpoint_sidebar_rows;
 pub mod endpoints;
+pub(crate) mod extra_hits;
 pub(crate) mod help;
 pub(crate) mod menu;
 pub mod mobile;
@@ -27,6 +37,10 @@ pub(crate) mod notice_render;
 pub mod palette;
 pub mod panes;
 pub mod panes_draw;
+pub(crate) mod popup_frame;
+#[cfg(test)]
+mod popup_frame_tests;
+pub(crate) mod popup_geometry;
 pub(crate) mod release_notes;
 pub mod render;
 pub(crate) mod row_look;
@@ -46,12 +60,13 @@ pub(crate) mod title_text;
 pub mod tokens;
 pub(crate) mod update_modal;
 pub(crate) mod update_status;
+pub(crate) mod wide;
 pub mod workspace;
 
 use std::path::PathBuf;
 
 use crate::config::{
-    AgentPanelSortConfig, AgentsSidebarConfig, LiveKeybindConfig, PaneBordersConfig,
+    AgentPanelSortConfig, AgentsSidebarConfig, LiveKeybindConfig, PaneBordersConfig, PopupBackdrop,
     SidebarCollapsedModeConfig, SpacesSidebarConfig, StatusIndicatorStyle, TabBarPositionConfig,
     ToastDelivery, ToastHerdrPosition,
 };
@@ -119,7 +134,12 @@ pub struct ClientShellConfig {
     pub help_mode_keys: bool,
     /// `[ui] sidebar_drag_border` — the pane border next to the sidebar drags it too.
     pub sidebar_drag_border: bool,
+    /// `ui.nest_worker_terminals` — no tab for a worker; a nested row opens it
+    /// in a popup.
+    pub nest_worker_terminals: bool,
     pub status_indicators: StatusIndicatorStyle,
+    pub popup_backdrop: PopupBackdrop,
+    pub popup_shadow: bool,
     pub theme_name: String,
     pub theme_runtime: ThemeRuntimeConfig,
     pub palette: Palette,
@@ -200,7 +220,11 @@ impl ClientShellConfig {
     pub(crate) fn machine_gap(&self) -> u16 {
         if self.compact {
             self.compact_machine_gap
-        } else if self.machine_gap > 0 { self.machine_gap } else { self.space_gap() }
+        } else if self.machine_gap > 0 {
+            self.machine_gap
+        } else {
+            self.space_gap()
+        }
     }
 
     /// The configured sidebar row looks under the active palette.
@@ -280,7 +304,10 @@ impl ClientShellConfig {
             pin_limit: ui.pin_limit,
             help_mode_keys: ui.help_mode_keys,
             sidebar_drag_border: ui.sidebar_drag_border,
+            nest_worker_terminals: ui.nest_worker_terminals,
             status_indicators: ui.status_indicators,
+            popup_backdrop: ui.popup_backdrop,
+            popup_shadow: ui.popup_shadow,
             theme_name,
             theme_runtime,
             palette: resolved,

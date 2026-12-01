@@ -1,6 +1,6 @@
 # Sidebar data and presentation
 
-The sidebar follows herdr **0.9.5-followcat at `d00953e0`**. Its renderer,
+The sidebar follows herdr **0.9.5** (recorded on 0.9.5-followcat at `d00953e0`). Its renderer,
 configuration, glyphs, colors, ordering, truncation, selection and mouse
 behavior come from the reference source. See [parity](parity.md) for scope,
 data mappings and validation. M2 implementation and final conformance checks
@@ -93,6 +93,32 @@ are already localized and must be matched verbatim; a bare parent is not
 automatically prefixed with the worker's machine. The reference sidebar has
 no separate parent-note field, so workers use its ordinary agent rows.
 
+With `[ui] nest_worker_terminals` (on by default), a worker with no placement
+of its own gets no tab and follows the Herdr app's agents list (`parity.md`):
+Set it to `false` to keep workers as tabs as before.
+
+- Its row nests under its parent's in the grouped panel, with or without
+  space headers, to any depth, with `├`, `└` and `│` connectors on the first
+  line and the later lines. By priority the rows stay flat.
+- The row reads as the worker's own name, in every panel mode: in the
+  `workspace` slot of the configured rows (the default rows have it), else
+  the `pane` and terminal-title slots, else `agent`. When the name takes the
+  `workspace` slot, the `tab` token is empty, because the row's workspace and
+  tab are its parent's. A worker with
+  no name shows its address in the `workspace` slot; in the other slots its
+  reported and terminal titles stay, and its address never stands in for a
+  title. A name shown in one slot is not repeated in the `agent` slot, so a
+  worker with no reporter is a one-line row with the default rows.
+- Its status reads `done` as idle and `error` as blocked, and its parent's
+  tab and space dots take the most urgent status of the parent and its
+  workers. By priority, and in previous/next agent, a row ranks by the most
+  urgent status among itself and its workers.
+- Clicking it opens the worker in a popup over the current tab (see
+  `keys.md`).
+
+A worker whose parent is gone, closed, a popup or on another machine falls
+back to its folder space instead.
+
 ## Spaces, tabs and titles
 
 M2 groups terminals by `herdr.space`, falling back to endpoint plus full cwd.
@@ -141,11 +167,16 @@ focus change would make them bounce between two agents.
 `agent_panel_space_headers = true` heads each space's run of agents in that
 order with the space's name, as the herdr app's grouped list does. With
 several machines, each machine's spaces are headed separately and the header
-does not name the machine.
+does not name the machine. A header carries a fold chevron (`▾` open, `▸`
+folded): a click on its label line folds the space down to its header, and
+another unfolds it. Folds work only in this grouped list, are remembered per
+machine like the workspace group collapses, and never change the agent
+numbering; moving to an agent of a folded space with the agent keys, the
+mobile switcher or the endpoint walk unfolds that space first.
 The priority sort uses the activity chronology and deterministic receipt
 rule below. Chrome choices the user makes by hand — the sort toggle,
-sidebar width, section split, collapse state, compact mode and workspace group
-collapses — persist per endpoint under
+sidebar width, section split, collapse state, compact mode, workspace group
+collapses and folded agent-panel spaces — persist per endpoint under
 `$XDG_STATE_HOME/hc-tui/client-shell/` and win over config at the next
 start, as herdr does.
 
@@ -290,3 +321,22 @@ Sidebar widths, collapse behavior, mobile header, tab bar, pane gutters and
 borders use the reference configuration and geometry. Narrow terminals do
 not introduce a separate hc-tui status-line format. Divider dragging updates
 both drawing and the size allocated to the attached program.
+
+## Machine menu
+
+A right-click on a machine row opens the hc-tui machine menu (the reference
+has none; see [parity](parity.md#known-differences)). A connected machine —
+`Local` always counts as one — offers **New workspace**, which creates a
+workspace on that machine the way the `new workspace` action does on the
+active one. On a machine the client has no local folder for, including an
+empty one, the terminal starts in that machine's home and the workspace takes
+the spawned folder's name. A connected machine does not offer **Connect**,
+which would do nothing; a disconnected machine keeps it and cannot create a
+workspace. `Rename machine` and `Remove machine` stay on every remote row,
+and `Local` keeps `Add machine`.
+
+The `new workspace` action (binding and the `+ new` footer row, and the
+mobile switcher's new-workspace row) creates on the active machine. When the
+sidebar has a highlighted row — the Navigate or mobile picker's selected
+workspace — the action creates on that row's machine instead, so the picker
+can aim a new workspace at any connected machine without opening its menu.

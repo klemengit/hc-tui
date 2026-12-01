@@ -11,7 +11,7 @@ fn opaque_id() -> Result<String, String> {
         .map_err(|e| e.to_string())?;
     Ok(bytes.iter().map(|b| format!("{b:02x}")).collect())
 }
-fn raw_id(id: &str, kind: &str) -> Option<String> {
+pub(super) fn raw_id(id: &str, kind: &str) -> Option<String> {
     let tail = id.strip_prefix(kind)?.strip_prefix(':')?;
     let (length, raw) = tail.split_once(':')?;
     (raw.len() == length.parse::<usize>().ok()?).then(|| raw.to_owned())
@@ -123,8 +123,32 @@ impl App {
         super::screen_file::ScreenFile::write(&ansi).ok()
     }
 
+    /// The structure options every projection and structure read of this
+    /// app uses.
+    pub(super) fn read_options(&self) -> crate::structure::ReadOptions {
+        crate::structure::ReadOptions {
+            nest_workers: self.shell.nest_worker_terminals,
+        }
+    }
+
     pub(super) fn creation(
         &self,
+        vertical: Option<bool>,
+        zoomed: bool,
+    ) -> Result<Creation, String> {
+        self.creation_in(None, vertical, zoomed)
+    }
+
+    /// `creation`, in the space and tab of `target` (workspace and tab ids of
+    /// the projection) instead of the focused ones. The machine stays the
+    /// focused terminal's, which the keep path has checked is the target's:
+    /// a folder space has the same id on every machine with that path, so
+    /// the machine is never read back from a workspace id. For a new tab
+    /// only: its edit is built from the target, never from the focused tab's
+    /// layout.
+    pub(super) fn creation_in(
+        &self,
+        target: Option<(&str, &str)>,
         vertical: Option<bool>,
         zoomed: bool,
     ) -> Result<Creation, String> {
@@ -134,13 +158,20 @@ impl App {
             .and_then(|id| self.view.inventory.get(id))
             .ok_or("No focused terminal")?;
         let machine = terminal.address.split_once('/').map(|(m, _)| m);
-        let terms = self
+        let mut terms = self
             .view
             .inventory
             .terminals()
             .values()
             .filter(|t| t.address.split_once('/').map(|(m, _)| m) == machine)
             .collect::<Vec<_>>();
+        let opts = self.read_options();
+        let own_document = crate::project::layout_document(&self.view).unwrap_or_default();
+        if opts.nest_workers {
+            // A worker's place depends on which parents exist, so the re-read
+            // must list exactly the terminals the projection listed.
+            terms.retain(|term| crate::project::projected(term, &own_document.closed));
+        }
         let app = self
             .view
             .documents
@@ -150,13 +181,23 @@ impl App {
             })
             .map(|d| d.value.clone())
             .unwrap_or_default();
-        let spaces = crate::structure::read(&terms, &app, machine);
+        let spaces = crate::structure::read_with(&terms, &app, machine, opts);
         let snapshot = &self.projection.snapshot;
+        let wanted = match target {
+            Some((workspace, _)) => Some(workspace),
+            None => snapshot.focused_workspace_id.as_deref(),
+        };
         let space = spaces
             .iter()
-            .find(|s| Some(&s.id) == snapshot.focused_workspace_id.as_ref())
+            .find(|s| Some(s.id.as_str()) == wanted)
             .ok_or("Workspace changed")?;
-        let current_tab = snapshot.focused_tab_id.as_ref().ok_or("No focused tab")?;
+        let current_tab = match target {
+            Some((_, tab)) => tab,
+            None => snapshot.focused_tab_id.as_deref().ok_or("No focused tab")?,
+        };
+        if target.is_some() && !space.tabs.iter().any(|tab| tab.id == current_tab) {
+            return Err("Tab changed".into());
+        }
         let raw_space = raw_id(&space.id, "space")
             .map(Ok)
             .unwrap_or_else(opaque_id)?;
@@ -213,7 +254,10 @@ impl App {
                 zoomed,
             },
         );
-        let mut edit = self.layout_edit(change).ok_or("No active layout")?;
+        let mut edit = match target {
+            Some(_) => self.new_tab_edit(change),
+            None => self.layout_edit(change).ok_or("No active layout")?,
+        };
         if !promote || vertical.is_none() {
             edit.space = crate::project::layout_key(machine, &own_space);
             edit.tab = crate::project::layout_key(machine, &own_tab);
@@ -249,17 +293,30 @@ impl App {
             order: space.tabs.iter().map(|t| t.id.clone()).collect(),
             space_adoption: None,
             report_created: false,
-            promotion: promote.then(|| Promotion {
-                key: crate::project::layout_key(machine, &space.id),
-                proposal: crate::structure::Adoption {
+            promotion: promote.then(|| {
+                let key = crate::project::layout_key(machine, &space.id);
+                let proposal = crate::structure::Adoption {
                     machine: machine.map(str::to_owned),
                     space: raw_space,
                     tabs: labels_by_tab,
                     name: space.name.clone(),
                     custom_label: space.custom_name,
                     ..Default::default()
-                },
-                members,
+                };
+                let stale_tabs = Promotion::stale_tabs(
+                    &own_document,
+                    &self.view.inventory,
+                    machine,
+                    &key,
+                    &proposal,
+                    &members,
+                );
+                Promotion {
+                    key,
+                    proposal,
+                    members,
+                    stale_tabs,
+                }
             }),
         })
     }
@@ -267,13 +324,51 @@ impl App {
     /// tab identities, and an adoption entry recording its label — the
     /// reference's `Method::WorkspaceCreate` plus its workspace-label write.
     pub(super) fn workspace_creation(&self) -> Result<(Creation, String), String> {
+        let machine = self.workspace_action_machine();
+        self.workspace_creation_on_machine(machine.as_deref())
+    }
+
+    /// The `new workspace` action's machine. A sidebar highlight — the
+    /// Navigate/mobile picker's selected row, drawn as the sidebar's
+    /// selected workspace — names the machine to create on. Otherwise the
+    /// active machine: the focused pane's, or the active endpoint when
+    /// nothing is focused.
+    fn workspace_action_machine(&self) -> Option<String> {
+        if let Some(target) = &self.navigate_target {
+            return match &target.endpoint_id {
+                crate::chrome::snapshot::ClientEndpointId::Local => None,
+                crate::chrome::snapshot::ClientEndpointId::Remote(name) => Some(name.clone()),
+            };
+        }
+        self.focused
+            .as_ref()
+            .and_then(|id| self.view.inventory.get(id))
+            .and_then(|terminal| terminal.address.split_once('/').map(|(m, _)| m.to_owned()))
+            .or_else(|| match &self.projection.active_endpoint_id {
+                crate::chrome::snapshot::ClientEndpointId::Local => None,
+                crate::chrome::snapshot::ClientEndpointId::Remote(name) => Some(name.clone()),
+            })
+    }
+
+    /// A workspace on `machine` (`None` = this computer), created the way
+    /// `workspace_creation` creates one on the active machine. When the
+    /// focused terminal already lives on that machine, its live folder
+    /// names and places the new workspace; otherwise — a machine the
+    /// client has no cwd fact for, including an empty one — the terminal
+    /// starts in that machine's home (`on` routes the run) and the label
+    /// follows the spawned folder.
+    pub(super) fn workspace_creation_on_machine(
+        &self,
+        machine: Option<&str>,
+    ) -> Result<(Creation, String), String> {
         let terminal = self
             .focused
             .as_ref()
             .and_then(|id| self.view.inventory.get(id));
-        let (machine, cwd, suggested, adoption_name) = match terminal {
+        let focused_machine = terminal.and_then(|t| t.address.split_once('/').map(|(m, _)| m));
+        let (cwd, suggested, adoption_name) = match terminal.filter(|_| focused_machine == machine)
+        {
             Some(terminal) => {
-                let machine = terminal.address.split_once('/').map(|(m, _)| m);
                 let snapshot = &self.projection.snapshot;
                 let workspace = snapshot
                     .focused_workspace_id
@@ -296,15 +391,9 @@ impl App {
                     _ => terminal.cwd.clone(),
                 };
                 let suggested = suggested_name(&cwd);
-                (machine, Some(cwd), suggested.clone(), suggested)
+                (Some(cwd), suggested.clone(), suggested)
             }
-            None => {
-                let machine = match &self.projection.active_endpoint_id {
-                    crate::chrome::snapshot::ClientEndpointId::Local => None,
-                    crate::chrome::snapshot::ClientEndpointId::Remote(name) => Some(name.as_str()),
-                };
-                (machine, None, "workspace".to_owned(), String::new())
-            }
+            None => (None, "workspace".to_owned(), String::new()),
         };
         let raw_space = opaque_id()?;
         let raw_tab = opaque_id()?;

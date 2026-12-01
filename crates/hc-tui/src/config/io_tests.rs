@@ -62,6 +62,24 @@ fn agent_panel_space_headers_loads_without_unknown_key_diagnostics() {
 }
 
 #[test]
+fn nest_worker_terminals_parses_true_false_and_absent() {
+    assert!(crate::config::UiConfig::default().nest_worker_terminals);
+    for (text, expected) in [
+        ("[ui]\nnest_worker_terminals = true\n", true),
+        ("[ui]\nnest_worker_terminals = false\n", false),
+        ("[ui]\n", true),
+    ] {
+        let loaded = load_text(text);
+        assert_eq!(loaded.config.ui.nest_worker_terminals, expected, "{text}");
+        assert!(
+            loaded.diagnostics.is_empty(),
+            "unexpected diagnostics for {text}: {:?}",
+            loaded.diagnostics
+        );
+    }
+}
+
+#[test]
 fn goto_footer_rule_defaults_off_and_parses_a_bool() {
     assert!(!crate::config::UiConfig::default().goto_footer_rule);
     let loaded = load_text("[ui]\nsidebar_width = 30\n");
@@ -746,4 +764,22 @@ fn compact_sidebar_tables_parse_and_default_to_nothing() {
     assert!(defaults.compact.spaces.rows.is_none() && defaults.compact.agents.rows.is_none());
     let loaded = load_text("[ui.sidebar.compact.spaces]\nrows = [['workspace', 'nope']]\n");
     assert!(!loaded.diagnostics.is_empty());
+}
+
+#[test]
+fn ui_popup_backdrop_and_shadow_default_on_and_parse_values() {
+    use crate::config::PopupBackdrop;
+    let def = load_text("");
+    assert_eq!(def.config.ui.popup_backdrop, PopupBackdrop::Dim);
+    assert!(def.config.ui.popup_shadow);
+
+    let off = load_text("[ui]\npopup_backdrop = 'none'\npopup_shadow = false\n");
+    assert!(off.diagnostics.is_empty(), "{:?}", off.diagnostics);
+    assert_eq!(off.config.ui.popup_backdrop, PopupBackdrop::None);
+    assert!(!off.config.ui.popup_shadow);
+
+    let on = load_text("[ui]\npopup_backdrop = 'dim'\npopup_shadow = true\n");
+    assert!(on.diagnostics.is_empty(), "{:?}", on.diagnostics);
+    assert_eq!(on.config.ui.popup_backdrop, PopupBackdrop::Dim);
+    assert!(on.config.ui.popup_shadow);
 }

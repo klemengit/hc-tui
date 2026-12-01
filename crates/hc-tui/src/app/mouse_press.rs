@@ -178,6 +178,29 @@ impl App {
             });
             return;
         }
+        // A space header folds or unfolds its agents; the blank gap line
+        // above it is not in these rects.
+        if let Some((_, workspace_id)) = hits
+            .extra
+            .agent_space_headers
+            .iter()
+            .find(|(rect, _)| contains(*rect, point))
+        {
+            self.toggle_collapsed_agent_space(
+                &crate::chrome::snapshot::ClientEndpointId::Local,
+                workspace_id.clone(),
+            );
+            return;
+        }
+        if let Some((_, endpoint_id, workspace_id)) = hits
+            .extra
+            .endpoint_agent_space_headers
+            .iter()
+            .find(|(rect, _, _)| contains(*rect, point))
+        {
+            self.toggle_collapsed_agent_space(endpoint_id, workspace_id.clone());
+            return;
+        }
         if let Some((_, _, pane_id)) = hits
             .space_agents
             .iter()
@@ -192,11 +215,11 @@ impl App {
             .find(|(rect, _, _)| contains(*rect, point))
         {
             let _ = endpoint_id;
-            self.focus_pane(pane_id.clone());
+            self.activate_agent(pane_id);
             return;
         }
         if let Some((_, pane_id)) = hits.agents.iter().find(|(rect, _)| contains(*rect, point)) {
-            self.focus_pane(pane_id.clone());
+            self.activate_agent(pane_id);
             return;
         }
         if let Some(hit) = hits.panes.iter().find(|h| contains(h.rect, point)).cloned() {

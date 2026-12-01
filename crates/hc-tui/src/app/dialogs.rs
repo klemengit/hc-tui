@@ -103,6 +103,26 @@ impl App {
                 return;
             }
         };
+        self.finish_new_workspace(creation, suggested);
+    }
+
+    /// The machine menu's New workspace: create on `machine` (`None` = this
+    /// computer) rather than the active one, through the same prompt/direct
+    /// path as `new_workspace`.
+    pub(super) fn new_workspace_on_machine(&mut self, machine: Option<&str>) {
+        let (creation, suggested) = match self.workspace_creation_on_machine(machine) {
+            Ok(pair) => pair,
+            Err(e) => {
+                self.show_notice("New workspace unavailable", &e);
+                return;
+            }
+        };
+        self.finish_new_workspace(creation, suggested);
+    }
+
+    /// Shared tail of `new_workspace` and `new_workspace_on_machine`: prompt
+    /// when `prompt_new_workspace_name` is set, else create directly.
+    fn finish_new_workspace(&mut self, creation: Creation, suggested: String) {
         if self.shell.prompt_new_workspace_name {
             self.open_dialog(
                 Target::NewWorkspace(Box::new(creation), suggested.clone()),
@@ -427,15 +447,26 @@ impl App {
         use ratatui::style::Modifier;
         for cell in &mut buf.content {
             cell.modifier = Modifier::from_bits_truncate(cell.modifier.bits() & !0xf000);
-            cell.set_style(cell.style().add_modifier(Modifier::DIM));
         }
+        crate::chrome::popup_frame::dim_backdrop(
+            buf,
+            &self.shell.palette,
+            self.shell.popup_backdrop,
+            None,
+        );
         self.dialog_hits = match &dialog.body {
-            Body::Rename(rename) => {
-                crate::chrome::dialogs::render_rename(buf, rename, &self.shell.palette)
-            }
-            Body::Confirm(confirm) => {
-                crate::chrome::dialogs::render_confirm(buf, confirm, &self.shell.palette)
-            }
+            Body::Rename(rename) => crate::chrome::dialogs::render_rename_with_shadow(
+                buf,
+                rename,
+                &self.shell.palette,
+                self.shell.popup_shadow,
+            ),
+            Body::Confirm(confirm) => crate::chrome::dialogs::render_confirm_with_shadow(
+                buf,
+                confirm,
+                &self.shell.palette,
+                self.shell.popup_shadow,
+            ),
         }
         .unwrap_or_default();
         let pos = self

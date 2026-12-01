@@ -812,7 +812,7 @@ async fn pinned_agents_lead_the_panel_above_a_rule() {
     app.refresh_projection();
     app.apply_pin_rank();
     assert_eq!(panel(&app), ["t2", "t1", "t3"]);
-    let rows = panel_rows(&app.projection.snapshot, &app.shell);
+    let rows = panel_rows(&app.projection.snapshot, &app.shell, &Default::default());
     let shape: Vec<String> = rows
         .iter()
         .map(|row| match row {
@@ -867,7 +867,10 @@ async fn pin_limit_refuses_a_new_pin_but_always_allows_unpinning() {
     pin(&mut app, "t1");
     pin(&mut app, "t2");
     app.notice = None;
-    assert_eq!(pin(&mut app, "t3").as_deref(), Some("2 pins: unpin one first"));
+    assert_eq!(
+        pin(&mut app, "t3").as_deref(),
+        Some("2 pins: unpin one first")
+    );
     assert_eq!(pins(&app), ["t1", "t2"]);
     app.notice = None;
     assert_eq!(pin(&mut app, "t1").as_deref(), Some("Unpinned"));

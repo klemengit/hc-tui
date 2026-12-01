@@ -144,7 +144,13 @@ impl App {
                 if ids.is_empty() {
                     return;
                 }
-                let at = ids.iter().position(|id| Some(id) == focus.as_ref());
+                // An open worker popup is the position: it has no pane, so
+                // the focused parent would reopen the same worker forever.
+                let position = self
+                    .worker_popup_terminal()
+                    .map(str::to_owned)
+                    .or_else(|| focus.clone());
+                let at = ids.iter().position(|id| Some(id) == position.as_ref());
                 let index = match action {
                     A::FocusAgent(i) => i,
                     A::RecentAgent => {
@@ -192,24 +198,32 @@ impl App {
                     }
                     _ => at.map_or(0, |at| (at + 1) % ids.len()),
                 };
-                if let Some(id) = ids.get(index) {
-                    self.focused = Some(id.clone());
-                    if (done_jump || matches!(action, A::PreviousAgent | A::NextAgent | A::RecentAgent))
-                        && !self.hit_map.agents.iter().any(|(_, visible)| visible == id)
+                if let Some(id) = ids.get(index).cloned() {
+                    self.unfold_agent_space_of(
+                        &crate::chrome::snapshot::ClientEndpointId::Local,
+                        &id,
+                    );
+                    if (done_jump
+                        || matches!(action, A::PreviousAgent | A::NextAgent | A::RecentAgent))
+                        && !self
+                            .hit_map
+                            .agents
+                            .iter()
+                            .any(|(_, visible)| *visible == id)
                         && !self
                             .hit_map
                             .endpoint_agents
                             .iter()
-                            .any(|(_, _, visible)| visible == id)
+                            .any(|(_, _, visible)| *visible == id)
                     {
                         // The scroll counts rendered entries, space headers included.
-                        let row = crate::chrome::agents::panel_rows(snapshot, &self.shell)
-                            .iter()
-                            .position(|row| {
-                                matches!(row, crate::chrome::agents::PanelRow::Agent(agent) if &agent.pane_id == id)
-                            })
-                            .unwrap_or(index);
-                        self.shell_state.agent_scroll = row.min(self.hit_map.agent_max_scroll);
+                        self.scroll_to_agent_row(&id, index);
+                    }
+                    if self.worker_popup_agent(&id) {
+                        self.open_worker(id);
+                    } else {
+                        self.close_worker_popup();
+                        self.focused = Some(id);
                     }
                 }
             }
