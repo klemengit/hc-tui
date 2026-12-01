@@ -27,6 +27,16 @@ fn shell(toml: &str) -> ClientShellConfig {
     ClientShellConfig::from_config(&load(toml), None, None, std::path::PathBuf::new())
 }
 
+/// Lines with the running version shown as `v0.1.19`, so a release does not
+/// change what the tests expect.
+fn versionless(lines: Vec<String>) -> Vec<String> {
+    let version = format!("v{}", env!("CARGO_PKG_VERSION"));
+    lines
+        .into_iter()
+        .map(|line| line.replace(&version, "v0.1.19"))
+        .collect()
+}
+
 fn sidebar(app: &mut App, height: u16) -> Vec<String> {
     screen_lines(&draw_to(app, 100, height))
         .into_iter()
@@ -94,7 +104,7 @@ fn defaults_add_no_gap_no_compact_and_no_key() {
 
 #[tokio::test]
 async fn defaults_render_the_same_with_no_new_setting() {
-    let lines = sidebar(&mut single(""), 30);
+    let lines = versionless(sidebar(&mut single(""), 30));
     assert_eq!(
         lines[..6],
         [
@@ -193,7 +203,7 @@ async fn compact_machine_gap_applies_in_compact_mode_only() {
                [ui.sidebar.compact.spaces]\nrows = [[\"workspace\"]]\n";
     let lines = sidebar(&mut multi(cfg), 30);
     let at = |needle: &str| lines.iter().position(|l| l.contains(needle)).unwrap();
-    assert_eq!(at("▾ host-a"), at("two · tab") + 2, "{lines:#?}");
+    assert_eq!(at("▾ host-a"), at("   two") + 2, "{lines:#?}");
     let roomy = sidebar(&mut multi(&cfg.replace("start_compact = true", "")), 30);
     let at = |needle: &str| roomy.iter().position(|l| l.contains(needle)).unwrap();
     assert_eq!(at("▾ host-a"), at("two · tab") + 4, "{roomy:#?}");

@@ -14,7 +14,7 @@ fn sidebar(app: &mut App) -> Vec<String> {
                 .take(30)
                 .collect::<String>()
                 .trim_end()
-                .to_owned()
+                .replace(concat!("v", env!("CARGO_PKG_VERSION")), "v0.1.19")
         })
         .collect()
 }
