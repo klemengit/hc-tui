@@ -29,8 +29,10 @@ pub struct CommandKeybindConfig {
     /// hc-tui only: write the focused pane's visible screen as an ANSI
     /// file and pass its path in `HC_FOCUSED_SCREEN`.
     pub screen: Option<bool>,
-    /// hc-tui only, shell: `"focused"` (default) runs on the focused pane's
-    /// machine, `"local"` on this computer.
+    /// hc-tui only, shell and non-persistent popup: `"focused"` (default)
+    /// runs on the focused pane's machine, `"local"` on the machine running
+    /// the connected core. Under `--remote`, that is the SSH/core host, not
+    /// the computer running the hc-tui client.
     pub machine: Option<String>,
 }
 

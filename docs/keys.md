@@ -38,8 +38,9 @@ mode gets the keys instead, so `less`, `vim` and similar apps keep their own pag
 keys such as `Ctrl+PageUp` always reach the program, and any key the program does get jumps the view
 back to the bottom. The mouse wheel scrolls the pane the same way.
 
-Inside a floating terminal (`type = "popup"`), the same rule pages the popup's own scrollback, and
-the pane behind it never moves.
+Inside a persistent floating terminal (`type = "popup"`, `persistent = true`), the same rule pages the
+float's own scrollback, the mouse wheel scrolls it when the program does not report mouse input, and the
+pane behind it never moves. A mouse-reporting program still receives the wheel, like a pane.
 
 ## Copy mode
 
@@ -138,13 +139,15 @@ mentions `HC_FOCUSED_`, and that needs a POSIX shell (sh, bash, zsh) on the targ
 doesn't mention them runs unchanged. A persistent float gets the values from the moment it was first started, not from
 later key presses.
 
-#### `machine = "local"`: run on this computer
+#### `machine = "local"`: run on the connected core's machine
 
-hc-tui only: a `shell` or `popup` command runs on the machine of the focused terminal. Set `machine = "local"`
-(default `"focused"`) to run it on this computer even when the focused pane is on another machine, for example to
-raise a window on your desktop or to open a local viewer. `HC_FOCUSED_TERMINAL` and `HC_FOCUSED_MACHINE` are
-unchanged, so the command still knows which remote terminal was focused. `pane`, `plugin_action` and `persistent`
-popup commands ignore `machine` (with a diagnostic), as does any value other than `"focused"` or `"local"`.
+hc-tui only: a `shell` or non-persistent `popup` command runs on the machine of the focused terminal. Set
+`machine = "local"` (default `"focused"`) to run it on the machine running the connected core even when the focused
+pane is on another machine. When using `hc-tui --remote`, this is the SSH/core host, not the computer running the
+hc-tui client. `HC_FOCUSED_TERMINAL` and `HC_FOCUSED_MACHINE` are unchanged, so the command still knows which remote
+terminal was focused. `machine = "local"` on a `pane`, `plugin_action` or persistent popup command is ignored with
+a diagnostic, as is any value other than `"focused"` or `"local"`. Explicit `machine = "focused"` is the default
+and is accepted silently.
 
 #### `screen = true`: the coloured screen
 
@@ -207,6 +210,11 @@ A locked keyboard sends its keys to the shown float, not to the pane behind it, 
 float. Plain `PageUp` and `PageDown` page the float's scrollback as described under
 [Scrolling a pane](#scrolling-a-pane).
 
+Dragging in a persistent float selects absolute scrollback rows just like a pane: the highlight stays on
+the same text while output or scrolling moves the viewport, dragging beyond the top or bottom edge
+auto-scrolls, and release copies the originally selected text. One-shot popups keep their visible-frame
+selection.
+
 A worker popup (`nest_worker_terminals`, on by default: click a worker's agent row) takes the float's rules for typing: every key
 reaches the worker, `Ctrl+G` and the popup chords such as `Alt+F` included, and plain `PageUp` and `PageDown` page
 its scrollback. It differs from a float in three ways:
@@ -223,6 +231,10 @@ its scrollback. It differs from a float in three ways:
 A click outside the popup, or on `×`, closes it. `↗ keep` keeps the worker as a new tab in its parent's space,
 whichever space has focus; an unlabelled folder space is promoted on the way, so the space keeps its folder name
 instead of an id. The title bar reads `from` the parent's name, or its address when the parent has no name.
+
+For a persistent float, `width` and `height` percentages are shares of the whole terminal window, so the
+centered float may cover the sidebar and tab chrome. Explicit cell counts still size the frame exactly.
+One-shot popups continue to resolve percentages against the pane surface.
 
 Both persistent floats and one-shot popups draw a unified modal frame: the background dims, a 1-cell outer gutter and rounded `╭╮╰╯` border lift the popup onto an elevated surface, and a 1-cell drop shadow sits right and below (terminal-default VT cells keep their translucency). Persistent floats add a rich title carrying the binding, owning tab, and program, with the hide chord hinted on the right — the hint drops when the frame is too narrow to show it clear of the title. The border is the theme accent while focused and turns muted while the keyboard is locked (`Ctrl+G`). You can toggle backdrop dimming and shadows in `~/.config/herdr/config.toml` via `[ui] popup_backdrop` (`"dim"` or `"none"`) and `popup_shadow` (`true` or `false`).
 

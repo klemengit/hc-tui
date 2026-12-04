@@ -8,9 +8,9 @@ All notable changes to hc-tui are documented here. The format follows
 
 ### Added
 
-- `machine = "local"` now also works on a non-persistent `popup` command:
-  the popup runs on this computer, and the `HC_FOCUSED_*` variables still
-  describe the focused pane.
+- `machine = "local"` now also works on a non-persistent `popup` command: it runs on the machine running the
+  connected core. With `hc-tui --remote`, this is the SSH/core host, not the computer running the hc-tui client.
+  The `HC_FOCUSED_*` variables still describe the focused pane (hc-tui only).
 - Compact sidebar mode. `[keys] toggle_compact` (unbound by default) switches
   the sidebar between roomy and compact rows, with a short notice; the choice
   is saved per endpoint like the sidebar width. `[ui.sidebar] start_compact`
@@ -114,6 +114,15 @@ All notable changes to hc-tui are documented here. The format follows
   next / current-then-previous machine, wrapping at the ends. The keys also
   jump between machines in the Go to list (no wrap), and its key help shows them.
 
+## 0.1.25 — 2026-12-02
+
+### Fixed
+
+- The floating terminal is wider: a percentage size is now a share of the whole window, so `80%` covers
+  80 % of it and may cover the sidebars. A size in cells still means exactly that many cells.
+- The mouse wheel scrolls the floating terminal's history, unless the program in it reads the mouse itself.
+- Selecting text in the floating terminal is fast. Dragging past its top or bottom edge scrolls, and the selection
+  stays on the same text when new output arrives.
 
 ## 0.1.24 — 2026-11-30
 
